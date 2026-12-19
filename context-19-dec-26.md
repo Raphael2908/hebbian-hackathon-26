@@ -65,7 +65,7 @@ Everyone contributes code to one GitHub repo through Codex.
 
 ## Open to-dos
 
-- Write one sentence on what we add on top of RUA. Options: a two-camera "look closer" tool or a check-and-retry step.
+- Write one sentence on what we add on top of RUA. It must be the domain check (what a good solder joint looks like), with a check-and-retry step built on it. Not a plain "look closer" move or a task log: see the overlap warning above.
 - Pick a main demo task judges haven't seen, ideally one that only works because the wrist camera sees a detail the top camera can't.
 - Keep a simpler live backup task, not only a backup video.
 - Name the OpenAI models for voice, vision and planning, and check what the credits cover.
