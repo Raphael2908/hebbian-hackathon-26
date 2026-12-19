@@ -1,0 +1,6 @@
+# Keep Unix line endings so the scripts run in WSL even if git on Windows cloned the repo.
+* text=auto eol=lf
+*.jpg binary
+*.jpeg binary
+*.png binary
+*.mcap binary

@@ -12,10 +12,11 @@ You need an Apple Silicon Mac on macOS 14+, or Linux x86-64 or ARM64 with glibc 
    curl -LsSf https://astral.sh/uv/install.sh | sh
    ```
 
-2. Get the code and install the pinned packages.
+2. Accept the repo invite from GitHub (check your email), then get the code and install the pinned packages. The [GitHub CLI](https://cli.github.com/) is the quickest way to sign in.
 
    ```sh
-   git clone https://github.com/Raphael2908/hebbian-hackathon-26.git
+   gh auth login
+   gh repo clone Raphael2908/hebbian-hackathon-26
    cd hebbian-hackathon-26
    uv sync
    ```
@@ -37,6 +38,18 @@ You need an Apple Silicon Mac on macOS 14+, or Linux x86-64 or ARM64 with glibc 
    It ends with `Ready.` when the SDK, the key and the arm all work. Each `FAIL` line comes with its fix. The script only reads from the arm and never moves it.
 
 `uv sync` also installs RUA's `rua` command. Run it as `uv run rua ...` from this folder.
+
+## Working together
+
+All four of us push to `main` all day, each with a coding agent. Three habits keep that fast.
+
+1. **Use `./scripts/sync.sh` in place of `git pull` and `git push`.** Run it bare to get the team's work. Run `./scripts/sync.sh "what changed"` to save yours and share it. It takes a few seconds. It tidies your Python, sorts out most clashes with teammates by itself, and refuses broken code, API keys and files over 20 MB.
+2. **Stay in your lane.** Each of us owns one folder under `projectx/`, and our agents only edit our own folder. That's what stops four agents from overwriting each other.
+3. **One laptop drives the arm at a time.** The person standing at the arm decides which. Everyone else builds against saved camera frames in `fixtures/` or the simulator.
+
+Start every agent session by telling it to read `AGENTS.md`. Codex and Claude Code read it by themselves. It holds the rules above in full, plus the RUA facts an agent needs.
+
+If you run two agents on one laptop, give the second one its own copy of the repo with `./scripts/worktree.sh NAME`.
 
 ## Connect to an arm
 

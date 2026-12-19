@@ -4,9 +4,62 @@ Guidance for coding agents (Codex, Claude Code and others) working in this repos
 
 ## Status
 
-The dev environment is set up. There is no product code yet.
+The dev environment is set up. There is no product code yet. Four people work here at once from four laptops, each with their own coding agent, so read "Working in parallel" before you change anything.
 
 This repo is for "Project X", our team's entry to the Physical AI Hackathon on Sun 20 Dec 2026 (Lorong AI, Singapore). For the full background, read `context-19-dec-26.md`. The team's live brief is the source of truth and changes over time: https://claude.ai/artifact/GynFZNb39Gvq7VVaYhm3k2 (tabs "Brief" and "Judge stress test").
+
+## Working in parallel
+
+Speed matters more than polish. Almost all of the build happens on Sunday between 1:00 PM and the 3:30 PM code freeze.
+
+### The loop for every agent
+
+1. Run `./scripts/sync.sh` to get the team's latest work.
+2. Change files only in your lane (see below).
+3. Run `./scripts/sync.sh "what changed"` as soon as something works. Sync small and often, at least every 20 minutes.
+
+`scripts/sync.sh` formats and quick-checks the Python files you changed, commits, pulls the team's work and pushes to `main`. It takes a few seconds. The message is one short sentence saying what changed. It can have more lines after that, so keep any credit lines your tool normally adds to commits. Use it instead of `git pull` and `git push`. When it stops, it prints what to do next. Follow that, and don't work around it.
+
+### Lanes
+
+A lane is one folder under `projectx/` with one owner. Lanes are how four agents avoid editing the same file.
+
+- Only the owner's agents change files in a lane.
+- A lane's `README.md` is its contract. It names the owner, says what the lane does, lists the functions other lanes may call and says how to run the lane alone. Other lanes import only those functions.
+- Every lane runs alone with `uv run python -m projectx.LANE`, so its owner can build and try it without waiting for anyone. If the lane needs an input, such as an image or a sentence, take it as a command-line argument and show the full command in the lane's README.
+- To start a lane, create `projectx/LANE/` with `__init__.py`, `__main__.py` and `README.md`, put the owner's name in the README (the human's name, as in `git config user.name`), and sync right away. The first one on `main` owns it.
+- If you need a change in someone else's lane, tell your human. Don't edit it.
+
+These lanes are a suggestion taken from the planned loop. The team can change them. Owners aren't listed here, so that claiming a lane never clashes with another edit. To see who owns what, run `head -4 projectx/*/README.md`.
+
+| Lane | What it does | Needs the arm? |
+| --- | --- | --- |
+| `voice` | Turns speech into the request text | No |
+| `agent` | GPT plans the steps and drives the arm through RUA's tools | Yes, or the simulator |
+| `checks` | The domain check on a camera image, such as a solder joint | No. Use frames saved in `fixtures/` |
+| `app` | Wires the lanes into the demo and shows results on screen | Yes, for the full run |
+
+### Shared files
+
+`pyproject.toml`, `uv.lock`, `AGENTS.md`, `README.md` and `projectx/__init__.py` belong to everyone. Keep a change to them to a few lines and sync straight away. Add packages only with `uv add NAME`.
+
+`fixtures/` is shared too. Anyone may add a file to it. Don't change or delete a file someone else added.
+
+### One arm
+
+Only one laptop drives the real arm at a time, and the person standing at the arm decides which. Never enable or move the real arm unless your human asks for it in this session. Reading state and cameras is always fine. Everyone else builds against `fixtures/` or the simulator.
+
+### Two agents on one laptop
+
+Give each agent its own copy of the repo with `./scripts/worktree.sh NAME`. Two agents in one folder overwrite each other's files.
+
+### Speed rules
+
+- Build the smallest thing that works for the demo. Hard-code what is fixed on the day.
+- Don't write tests, type checks, refactors or new abstractions unless your human asks.
+- Don't start anything that takes over 30 seconds (a build, a big install, the simulator) without asking.
+- Never force-push, run `git reset --hard`, rewrite history or commit `.env`.
+- If your tool's sandbox blocks `scripts/sync.sh` (it needs the network and git), ask your human to approve it.
 
 ## Commands
 
@@ -14,16 +67,20 @@ Python is managed by [uv](https://docs.astral.sh/uv/). `README.md` has the full 
 
 | Task | Command |
 | --- | --- |
+| Get the team's work, or save and share yours | `./scripts/sync.sh`, `./scripts/sync.sh "what changed"` |
 | Install the pinned packages | `uv sync` |
+| Run one lane alone | `uv run python -m projectx.LANE` |
+| Give a second agent on this laptop its own copy | `./scripts/worktree.sh NAME` |
 | Check the SDK, the OpenAI key and the arm connection | `uv run scripts/check_env.py` |
 | Start a simulated arm (needs a RUA checkout at `../rua`) | `./scripts/sim.sh` |
 | Run RUA's command-line tool | `uv run rua ...` |
 | Read the arm's state without moving it | `uv run rua state` |
 | Compare our SDK version with the server's | `uv run rua version --check-server` |
 | List cameras, or save a frame | `uv run rua camera list`, `uv run rua camera snapshot NAME --out FILE.jpg` |
-| Add a package | `uv add NAME`, then commit `pyproject.toml` and `uv.lock` |
+| Add a package | `uv add NAME`, then sync |
+| Save a camera frame for work without the arm | `uv run rua camera snapshot NAME --out fixtures/FILE.jpg` |
 
-There is no test suite or linter yet. Add their commands here when they exist.
+There is no test suite, on purpose. The only check is the quick one inside `scripts/sync.sh` (`uv run ruff check`), which catches syntax errors and undefined names in the files you changed.
 
 Secrets go in `.env` (git ignores it). `.env.example` lists the variables: `OPENAI_API_KEY`, and for a cloud arm `RUA_API_URL`, `RUA_ROBOT` and `RUA_API_TOKEN`. The RUA SDK loads `.env` from the folder you run in with `hebbian_rua.client.environment.load_environment()`.
 
@@ -32,8 +89,7 @@ Secrets go in `.env` (git ignores it). `.env.example` lists the variables: `OPEN
 - Use only Hebbian's RUA SDK (https://github.com/Hebbian-Robotics/rua) and OpenAI models. Don't add other model providers. Don't add Supabase or other services either: the event doesn't require them.
 - Code freezes at 3:30 PM on Sunday, and everything is due at 5:00 PM. Pick the simple option that works every time over the clever one that works sometimes.
 - The repo goes public at submission, and judges can see commit dates. Keep the history honest and readable.
-- All 4 teammates commit here through Codex, so someone else may have changed a file since you last read it.
-- Never move the real arm without a person watching it. Reading state and cameras is always fine.
+- Never move the real arm without a person watching it.
 
 ## What we're building (planned)
 

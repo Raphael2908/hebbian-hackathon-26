@@ -152,7 +152,10 @@ def check_arm(sdk: str) -> bool:
         if robot.get("can_control"):
             ok(f"robot {name}: we can control it (readiness: {robot.get('readiness')})")
         else:
-            bad(f"robot {name}: we can read it but not control it", "ask the organisers for control access")
+            bad(
+                f"robot {name}: we can read it but not control it",
+                "ask the organisers for control access",
+            )
         for arm in robot.get("arms") or []:
             if arm.get("feedback_fresh"):
                 ok(f"arm {arm.get('name')}: live feedback, mode {arm.get('mode')}")

@@ -12,3 +12,16 @@ dependencies = [
 
 [tool.uv]
 package = false
+
+[dependency-groups]
+dev = [
+    "ruff>=0.17.8",
+]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+# Only errors that mean the code is broken (syntax errors, undefined names).
+# Style is not checked: speed matters more than polish this weekend.
+select = ["E9", "F63", "F7", "F82"]
