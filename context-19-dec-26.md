@@ -1,6 +1,6 @@
 # Project X: hackathon handoff
 
-Last updated: Sat 19 Dec 2026, 6:30 AM SGT. Hackathon is Sun 20 Dec 2026.
+Last updated: Sat 19 Dec 2026, 5:25 PM SGT. Hackathon is Sun 20 Dec 2026.
 
 ## Where things stand
 
@@ -12,7 +12,7 @@ Last updated: Sat 19 Dec 2026, 6:30 AM SGT. Hackathon is Sun 20 Dec 2026.
 
 | Person | Background | Role |
 | --- | --- | --- |
-| Raphael (the user) | Computer science, Y2 | Code lead: agent loop, RUA tools, voice, Supabase. Helps Bowen with media |
+| Raphael (the user) | Computer science, Y2 | Code lead: agent loop, RUA tools, voice. Helps Bowen with media |
 | Xie Quan | Maths, Y3 | Slides for the 3-minute pitch |
 | Theo | Mech eng, Y3 | The arm: camera placement, test zone, soldering setup |
 | Bowen | Mech eng, Y2 | The arm (with Theo). Media: LinkedIn post, X post, 1-minute YouTube video |
@@ -42,12 +42,18 @@ Everyone contributes code to one GitHub repo through Codex.
 - The demo plan stays general until we see the setup.
 - The "GPT joint test" from the brief was dropped as not needed.
 - The pitch says "coding agents like Codex" and leaves out Claude Code, since OpenAI is a sponsor and judge.
+- Not using Supabase. Only RUA and OpenAI models are required.
 
 ## Hardware and SDK facts
 
 - SO-101: about 50 cm reach, about 500 g payload (less at full stretch or with hot servos), 5 joints plus a gripper. Working estimates: a useful zone of 15 to 40 cm from the base, tools under about 200 g.
 - Wrist camera: first-person view, blocked once it holds something, and may not focus very close. Top-down camera: flat 2D, so it can't judge height or react to moving hands. Each command goes through the model, so a few seconds per move.
-- RUA: Rust server plus a Python SDK with a small agent loop. The OpenAI adapter is `OpenAIRobotTools`, and the example uses the Responses API. Prebuilt wheels exist for Linux x86-64 (glibc 2.39+) and macOS 14+ on Apple Silicon. Windows needs WSL2. It can connect to a simulator. The README doesn't list the robot tools: https://github.com/Hebbian-Robotics/rua
+- RUA: Rust server plus Python, TypeScript and Rust SDKs. The OpenAI adapter is `OpenAIRobotTools`, and the example uses the Responses API. Install with `uv add hebbian-rua` (Python 3.12+). Not `rua`: that name on PyPI is a different project by HUD. Prebuilt wheels for Linux x86-64 and ARM64 (glibc 2.39+) and macOS 14+ on Apple Silicon. Windows needs WSL2. MuJoCo simulator for testing without an arm. Repo: https://github.com/Hebbian-Robotics/rua (still changing daily, last commit 19 Dec 3:44 PM, so pin a version that matches the server).
+- RUA layers: our agent (GPT) plans, the RUA runtime checks and runs "jobs" (ordered steps) using live arm feedback, the motor controller moves the arm. Every run leaves an execution trace and can be recorded (MCAP) and replayed in the browser viewer.
+- Model tools: `run_job` (move to positions or joint angles, set the gripper, pass through waypoints), `preview_pose` (check if a pose is reachable without moving), `observe_robot` (fresh state and camera images, or images sampled during the last job), `stop` (hold in place), `rehome` (off by default). The model sees mm and degrees. Outcomes include completed, limited, stopped_short, tripped, timed_out, faulted.
+- RUA limits: no collision check against objects on the bench (only self-collision and the table plane). Tool position is a set tool-frame point, not the fingertips. A gripper that stops short does not prove a grasp. Camera frames are not synced with arm state.
+- Hackathon arms are probably assigned through Hebbian RUA Cloud: `rua auth login`, `rua arms robots`, `rua select ROBOT_ID`, then set `RUA_API_URL`, `RUA_ROBOT`, `RUA_API_TOKEN` for the agent.
+- Overlap warning: Hebbian's own "Inspect Blocks" example already moves a wrist camera in to inspect a scene and answers yes or no by nodding. RUA already logs traces. Our add-on must be the domain check (what a good solder joint looks like), not motion logs or a plain "look closer" move.
 
 ## Judge stress test (summary)
 
@@ -59,7 +65,7 @@ Everyone contributes code to one GitHub repo through Codex.
 
 ## Open to-dos
 
-- Write one sentence on what we add on top of RUA. Options: a two-camera "look closer" tool, a check-and-retry step, or a log of every task (Supabase).
+- Write one sentence on what we add on top of RUA. Options: a two-camera "look closer" tool or a check-and-retry step.
 - Pick a main demo task judges haven't seen, ideally one that only works because the wrist camera sees a detail the top camera can't.
 - Keep a simpler live backup task, not only a backup video.
 - Name the OpenAI models for voice, vision and planning, and check what the credits cover.
