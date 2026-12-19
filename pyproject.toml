@@ -1,0 +1,14 @@
+[project]
+name = "project-x"
+version = "0.1.0"
+description = "Project X: a voice-controlled SO-101 arm for the engineer's bench. Physical AI Hackathon, 20 Dec 2026."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    # Pinned on purpose. The SDK must match the RUA server we connect to.
+    # Check with `uv run rua version` and see README.md before changing it.
+    "hebbian-rua[openai]==0.3.0",
+]
+
+[tool.uv]
+package = false

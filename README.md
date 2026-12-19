@@ -1,0 +1,121 @@
+# Project X
+
+A voice-controlled SO-101 arm for hardware and electronics engineers at their bench. Built for the Physical AI Hackathon (Sun 20 Dec 2026, Singapore) with Hebbian's [RUA SDK](https://github.com/Hebbian-Robotics/rua) and OpenAI models.
+
+## Set up your laptop
+
+You need an Apple Silicon Mac on macOS 14+, or Linux x86-64 or ARM64 with glibc 2.39+ (Ubuntu 24.04 works). On Windows, use WSL2 with Ubuntu 24.04 and run everything inside it.
+
+1. Install [uv](https://docs.astral.sh/uv/getting-started/installation/). It installs the right Python for you.
+
+   ```sh
+   curl -LsSf https://astral.sh/uv/install.sh | sh
+   ```
+
+2. Get the code and install the pinned packages.
+
+   ```sh
+   git clone https://github.com/Raphael2908/hebbian-hackathon-26.git
+   cd hebbian-hackathon-26
+   uv sync
+   ```
+
+3. Add the OpenAI key. Copy the template, then open `.env` and paste the team's key after `OPENAI_API_KEY=`. Git ignores `.env`, so the key stays on your laptop.
+
+   ```sh
+   cp .env.example .env
+   ```
+
+4. [Connect to an arm](#connect-to-an-arm), or start the [simulator](#simulator).
+
+5. Check everything.
+
+   ```sh
+   uv run scripts/check_env.py
+   ```
+
+   It ends with `Ready.` when the SDK, the key and the arm all work. Each `FAIL` line comes with its fix. The script only reads from the arm and never moves it.
+
+`uv sync` also installs RUA's `rua` command. Run it as `uv run rua ...` from this folder.
+
+## Connect to an arm
+
+Hackathon arms are handed out through Hebbian RUA Cloud. These steps follow RUA's [cloud quickstart](https://github.com/Hebbian-Robotics/rua/blob/v0.3.0/docs/cloud-quickstart.md). We couldn't test them before the event, because they need an account from the organisers.
+
+1. Open the dashboard link from the organisers, create your account and accept the workspace invite.
+
+2. Sign in, find our robot and select it.
+
+   ```sh
+   uv run rua auth login
+   uv run rua arms robots
+   uv run rua select ROBOT_ID
+   uv run rua state
+   ```
+
+   `rua auth login` prints the API URL. You need it in step 3.
+
+3. Give our Python code the same connection. The `rua` command remembers your sign-in, but the SDK doesn't, so it needs three lines in `.env`:
+
+   ```sh
+   RUA_API_URL=the API URL from step 2
+   RUA_ROBOT=the robot ID from step 2
+   RUA_API_TOKEN=a token from the command below
+   ```
+
+   ```sh
+   uv run rua auth keys create --label "Project X" --scope control
+   ```
+
+   The token is shown once. Treat it like a password. A token from `rua auth token` also works, but it expires, so don't use one for the demo.
+
+4. Run `uv run scripts/check_env.py`.
+
+### If the check says the versions differ
+
+RUA releases almost daily, and the SDK should match the server's version. We pin `hebbian-rua==0.3.0`, the newest release on 19 Dec. If the arm's server runs something else:
+
+1. Change the version in `pyproject.toml`.
+2. Run `uv sync`.
+3. Commit `pyproject.toml` and `uv.lock`, push, and tell the team to pull and run `uv sync`.
+
+## Simulator
+
+The simulator is a virtual SO-101 with an overview camera and a wrist camera. Use it to test code without the arm. It's optional and takes about 10 minutes to set up, because it builds the RUA server from source. We've only tested it on an Apple Silicon Mac.
+
+1. Install the build tools. On a Mac:
+
+   ```sh
+   xcode-select --install
+   brew install rustup protobuf
+   ```
+
+   On Ubuntu, see RUA's [source install guide](https://github.com/Hebbian-Robotics/rua/blob/v0.3.0/docs/install-from-source.md#prepare-the-checkout).
+
+2. Clone RUA next to this repo, at the version we pin.
+
+   ```sh
+   git clone --branch v0.3.0 https://github.com/Hebbian-Robotics/rua.git ../rua
+   ```
+
+3. Start it. The first run compiles for several minutes.
+
+   ```sh
+   ./scripts/sim.sh
+   ```
+
+   Leave it running and use a second terminal. Press Ctrl-C to stop it.
+
+With no `RUA_API_URL` set, the `rua` command and the SDK both use the simulator at `http://127.0.0.1:8792`. Its cameras are named `sim_overview` and `sim_wrist`. Don't follow RUA's own simulator guide for v0.3.0: its example config is out of date and the server refuses it. `scripts/sim.sh` writes a config that works.
+
+To watch RUA's example agent drive the simulated arm, run this from the RUA checkout with your OpenAI key in `../rua/.env`:
+
+```sh
+cd ../rua
+uv run --locked python examples/python/agent_quickstart.py --provider openai --no-record \
+  --camera sim_overview --camera sim_wrist "Describe what you see. Keep the arm still."
+```
+
+## Safety
+
+The arm can hurt someone. Clear its reach, watch the first moves and keep the power cutoff within reach. `uv run rua stop ARM` holds the arm where it is.
