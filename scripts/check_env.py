@@ -102,12 +102,23 @@ def check_arm(sdk: str) -> bool:
     local = same_origin(api_url, LOCAL_API)
     server = report.get("server", {})
     if server.get("status") != "ok":
-        fix = (
-            "start the simulator with ./scripts/sim.sh, or point at a real arm (README.md)"
-            if local
-            else "sign in with `uv run rua auth login`, then `uv run rua select ROBOT_ID`"
-        )
-        bad(f"no RUA server answered at {api_url} ({server.get('detail', 'no detail')})", fix)
+        if server.get("http_status") in (401, 403):
+            bad(
+                f"the RUA server at {api_url} refused us (HTTP {server['http_status']})",
+                "sign in with `uv run rua auth login`. If RUA_API_TOKEN is set, it may be "
+                "wrong or expired",
+            )
+        elif local:
+            bad(
+                f"no RUA server is running at {api_url}",
+                "start the simulator with ./scripts/sim.sh, or connect to a real arm (README.md)",
+            )
+        else:
+            reason = server.get("detail") or f"HTTP {server.get('http_status', '?')}"
+            bad(
+                f"could not reach the RUA server at {api_url} ({reason})",
+                "check the network and RUA_API_URL, then run this again",
+            )
         return False
 
     server_version = (server.get("version") or {}).get("version", "unknown")
