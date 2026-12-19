@@ -92,6 +92,37 @@ RUA releases almost daily, and the SDK should match the server's version. We pin
 2. Run `uv sync`.
 3. Commit `pyproject.toml` and `uv.lock`, push, and tell the team to pull and run `uv sync`.
 
+## Use an iPhone as a camera
+
+If we have no USB webcam, a phone can be a camera. RUA streams it from a web page on the phone, so there's no app to install, and the phone doesn't have to be on the laptop's Wi-Fi. A tablet or a laptop webcam works the same way.
+
+1. [Connect to the arm](#connect-to-an-arm) first.
+2. Run the helper. A QR code opens on your laptop.
+
+   ```sh
+   uv run scripts/phone_camera.py
+   ```
+
+3. Scan the code with the iPhone's camera and open the link. Tap **Start streaming**, allow camera access and pick the rear camera.
+4. The helper waits for the feed, then saves a frame to `snapshots/overhead-check.jpg` and opens it. Check that the view covers the whole work area.
+5. Put `CAMERA_OVERHEAD=overhead` in `.env`. Our code reads the camera's name from there.
+
+The camera is named `overhead` unless you pass another name, such as `uv run scripts/phone_camera.py bench_side`.
+
+Set the phone up so the feed doesn't stop:
+
+- Set Auto-Lock to Never (Settings, then Display & Brightness). Turn Low Power Mode off, because it locks the phone after 30 seconds.
+- Plug it into power and turn on Do Not Disturb, so a call or a banner doesn't cover the page.
+- Mount it looking straight down at the work area, and don't move it once the arm's positions are set.
+- If the picture is sideways, tap **Rotate camera** on the phone's page.
+
+What to expect:
+
+- **It needs live video on the server.** The event's cloud arm should have it. Our simulator doesn't, so we couldn't try a real phone before the event. If the helper says the server refused the invite, tell Raphael.
+- **The picture is 720p at 15 frames a second.** That's enough to find a board or a tool on the bench. It's too coarse to judge a solder joint from overhead.
+- **Each invite lasts one hour.** If the feed drops, run the helper again. Make a fresh one just before the pitch.
+- **The QR code and link are secrets.** Anyone holding one can stream as our camera. Don't post or photograph them.
+
 ## Simulator
 
 The simulator is a virtual SO-101 with an overview camera and a wrist camera. Use it to test code without the arm. It's optional and takes about 10 minutes to set up, because it builds the RUA server from source. We've only tested it on an Apple Silicon Mac.

@@ -79,6 +79,7 @@ Python is managed by [uv](https://docs.astral.sh/uv/). `README.md` has the full 
 | List cameras, or save a frame | `uv run rua camera list`, `uv run rua camera snapshot NAME --out FILE.jpg` |
 | Add a package | `uv add NAME`, then sync |
 | Save a camera frame for work without the arm | `uv run rua camera snapshot NAME --out fixtures/FILE.jpg` |
+| Add a phone as a camera (a person must scan the QR code) | `uv run scripts/phone_camera.py [NAME]` |
 
 There is no test suite, on purpose. The only check is the quick one inside `scripts/sync.sh` (`uv run ruff check`), which catches syntax errors and undefined names in the files you changed.
 
@@ -119,8 +120,15 @@ Our add-on is the domain check, such as knowing what a good solder joint looks l
 - **Layers:** our GPT agent plans. The RUA runtime checks and runs "jobs" (ordered steps) against live arm feedback. The motor controller moves the arm. Each run can be recorded (MCAP) and replayed in RUA's browser viewer.
 - **Sessions:** connect before enabling an arm or moving it, and disable the arm and disconnect when done. In Python that's `async with RuaClient() as client, client.session():`. Sessions are recorded unless you pass `record=False`.
 - **Real arm:** hackathon arms come through Hebbian RUA Cloud. `README.md` has the sign-in steps. The `rua` command remembers the sign-in, but the SDK needs `RUA_API_URL`, `RUA_ROBOT` and `RUA_API_TOKEN`.
-- **No arm:** `./scripts/sim.sh` starts a simulated SO-101 at `http://127.0.0.1:8792`, the default when `RUA_API_URL` isn't set. Its cameras are `sim_overview` and `sim_wrist`. Real camera names will differ, so never hard-code them.
+- **No arm:** `./scripts/sim.sh` starts a simulated SO-101 at `http://127.0.0.1:8792`, the default when `RUA_API_URL` isn't set. Its cameras are `sim_overview` and `sim_wrist`.
 - **Reference agent:** `examples/python/agent_quickstart.py` in the RUA repo. It takes `--provider openai` and one `--camera` flag per camera, and defaults to the model `gpt-6.3-astra`.
+
+### Cameras
+
+- Never hard-code a camera name. Read the overhead view's name from `CAMERA_OVERHEAD` and the close-up view's from `CAMERA_WRIST`. Both are set in `.env`, and `scripts/check_env.py` checks that they are streaming.
+- A camera can be a USB camera on the arm's server, a simulator view (`sim_...`) or a phone. `uv run scripts/phone_camera.py NAME` adds a phone: it shows a QR code that a person scans. The server needs live video (LiveKit) for that, which the simulator doesn't have.
+- A phone feed is 720p at 15 frames a second, and it stops if the phone locks or its one-hour invite runs out. Before a run, check the camera is listed as available by `uv run rua camera list`. If a camera is missing, say so and stop. Don't carry on with an old frame.
+- Invite links, QR codes and tokens are secrets. Never print, log or commit them.
 
 ### Model tools
 

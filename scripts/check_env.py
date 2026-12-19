@@ -165,13 +165,22 @@ def check_arm(sdk: str) -> bool:
                     "check the arm's power and USB cable, or wait for its controller to connect",
                 )
         cameras = [c["name"] for c in robot.get("cameras") or [] if c.get("available")]
-        if len(cameras) >= 2:
-            ok("cameras: " + ", ".join(cameras))
-        else:
-            bad(
-                f"{len(cameras)} camera(s) available ({', '.join(cameras) or 'none'}), and we need 2",
-                "connect the wrist and overhead cameras (`uv run rua camera list`)",
-            )
+        note("cameras streaming now: " + (", ".join(cameras) or "none"))
+        for role in ("CAMERA_OVERHEAD", "CAMERA_WRIST"):
+            wanted = os.environ.get(role)
+            if not wanted:
+                bad(
+                    f"{role} is not set, so our code can't tell which camera to use",
+                    f"put {role}=NAME in .env, with a name from the line above. "
+                    "To add a phone as a camera: uv run scripts/phone_camera.py",
+                )
+            elif wanted in cameras:
+                ok(f"{role}={wanted} is streaming")
+            else:
+                bad(
+                    f"{role}={wanted} is not streaming",
+                    f"start that camera. If it's a phone: uv run scripts/phone_camera.py {wanted}",
+                )
 
     sdk_url = os.environ.get("RUA_API_URL") or LOCAL_API
     if not same_origin(sdk_url, api_url):
