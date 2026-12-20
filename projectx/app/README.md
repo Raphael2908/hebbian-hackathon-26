@@ -127,6 +127,13 @@ After the station was reset, with Raphael in front of the jaws ("closer to me" i
 
 Added after 2:58 PM, when Raphael asked for the arm to be fun too: a fist bump ("Fist my bump!", from Project Hail Mary), a high five, a wave, a nod, a shake of the head and a dance, which GPT writes from the same script lines plus `fist()`. Checked on the simulator at the `hold` level. Not yet run on the real arm.
 
+### After the fall: 3:05 to 3:29 PM
+
+- **3:05 to 3:22 PM:** the arm answered and dropped out several times, with its gripper camera. From 3:22 PM it stayed up.
+- **3:09 and 3:23 PM:** the app would not start: "the arm found no spot where it can hold a board and also lower it". The arm had been folded with its jaws up, RUA's solver kept them up at the hold spot, and from that far pose its search stalled under 1 mm short and answered "not within tolerance". Fixed at 3:25 PM (`find_spot()` tries jaw angles of its own, `fits()` accepts 2 mm), checked against the real arm without moving it.
+- **3:18 PM, simulator:** 23 typed phrases through the app, all handled: hold, towards me, a touch lower, left 5 cm, up 10 cm, rotate, tilt, "fully extend the arm" (stopped at 335 mm out, 255 mm up), back to the middle, "I'm done" (lift to 320 mm, verdict in 4 s), a wave with the part held, put down, fist bump, high five, nod, dance, the easter egg, "stop" in the middle of it, and "Wait, I'm done. Inspect it." read as a check.
+- **3:26 PM, real arm:** started and went to a hold spot 280 mm out. "Hold the screwdriver" gripped it. "Pass me the screwdriver": `open()`, the jaws let go in place. "Move the arm towards me": 40 mm. **"Fist bump": `fist()`, out to 360 mm, back, `open()`, "Fist my bump!"**, the first gesture on the real arm. "Jarvis, jerk it a little" bobbed the jaws, and "stop, stop, stop" froze them in the middle.
+
 Still true: at 1280 x 720 from above, a solder joint is a few pixels wide, so expect UNCLEAR from the check even with the right side up.
 
 ## What other lanes may call
