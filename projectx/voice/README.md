@@ -61,6 +61,7 @@ Say the commands, with the arm: `uv run python -m projectx.hold --voice`. With t
 | How fast | The text arrives 1.2 to 1.6 s after the word ends: 0.4 s to be sure the speaker paused, then 0.8 to 1.2 s at OpenAI |
 | Spoken commands on the bench simulator | The arm gripped, stepped, stopped and put the part down from the recording. A "stop" said 0.6 s after "put it down" froze the arm part-way, still gripping |
 | The room alone, laptop microphone, 1:15 PM | No false phrase in 35 s. The room measured about 300 to 400 out of 32768, so a voice must pass about 1000 |
+| People talking next to the laptop, 8 minutes | 10 phrases of their talk became text. None was a command. So talk close to the microphone does get through |
 | A person speaking to the microphone | **Not tried yet.** Only a recording has gone to OpenAI |
 | Voice with the real arm | **Not tried yet** |
 

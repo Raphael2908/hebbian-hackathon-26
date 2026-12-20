@@ -96,7 +96,14 @@ def check_laptop_camera() -> None:
     try:
         with LaptopCamera(wanted.partition(":")[2].strip()) as camera:
             size = len(camera.snapshot()) // 1024
-            ok(f"CAMERA_OVERHEAD={wanted}: {camera.name} gives pictures ({size} KB a frame)")
+            if size < 12:  # an all-black frame is about 7 KB. A real scene is 25 KB or more
+                bad(
+                    f"CAMERA_OVERHEAD={wanted}: {camera.name} gives a blank picture "
+                    f"({size} KB a frame)",
+                    "uncover the lens. A phone lying on its back camera gives black frames",
+                )
+            else:
+                ok(f"CAMERA_OVERHEAD={wanted}: {camera.name} gives pictures ({size} KB a frame)")
     except CameraError as error:
         bad(
             f"CAMERA_OVERHEAD={wanted}: {error}",

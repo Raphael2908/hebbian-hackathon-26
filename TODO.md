@@ -26,9 +26,9 @@ One run on the real arm, with Raphael at the bench:
 | Gripping a real component | Never done by our code. The arm was already holding a board when we first connected, and we dropped it | |
 | Voice | The `voice` lane turns speech into text with OpenAI's `gpt-transcribe`, and `python -m projectx.hold --voice` drives the arm with it. Proven with a recording and the simulator. Not yet tried with a person speaking, or on the real arm | `VOICE_FILE=fixtures/voice-commands.m4a uv run python -m projectx.hold --voice`, with `./scripts/sim.sh bench` running |
 | Gripper camera | Streams as `host4_arm5_wrist`. A frame is only 320 x 240. It does see a board held in the jaws, at the bottom of the frame | `uv run rua camera snapshot host4_arm5_wrist --out FILE.jpg` |
-| Bench camera | No USB camera was plugged into the laptop at 12:02 PM. The `camera` lane has only been tried with the MacBook's built-in camera | `uv run python -m projectx.camera` lists what macOS sees |
+| Bench camera | Raphael's iPhone, read through the laptop as `laptop:iPhone Camera`. It works, but it has no stand yet, so it doesn't show the bench | `uv run python -m projectx.camera` lists what macOS sees |
 | OpenAI key | In `.env` on Raphael's laptop since about 1:10 PM | `uv run scripts/check_env.py` |
-| The `app` lane | Typed requests to GPT. Never run with a real GPT model. It doesn't know the `hold` lane yet | |
+| The `app` lane | Spoken phrases go to the hold commands, and problems show on a page in the browser as one GPT sentence. Only its start-up failure has been run | `projectx/app/README.md` |
 | The `checks` lane | Nothing. No folder | |
 
 ## To do, in order
@@ -36,9 +36,10 @@ One run on the real arm, with Raphael at the bench:
 ### A. Raphael, before any code
 
 - [x] Put `OPENAI_API_KEY` in `.env` with an editor. Never paste it into a chat.
-- [ ] Plug the bench camera into the laptop, or use an iPhone that the Mac lists as a camera.
-- [ ] Set both cameras in `.env`: `CAMERA_WRIST=host4_arm5_wrist`, and `CAMERA_OVERHEAD=laptop` for a USB camera or `CAMERA_OVERHEAD=laptop:NAME` to pick one by part of its name.
-- [ ] Run `./scripts/real_arm.sh uv run scripts/check_env.py`. Every line should say ok.
+- [x] Plug the bench camera into the laptop, or use an iPhone that the Mac lists as a camera. Done at 1:20 PM with Raphael's iPhone: it gave a sharp 1280 x 720 frame.
+- [ ] **Put the iPhone on a stand, back camera facing the bench.** Lying on its back it gives black frames, and lying on its screen it shows the ceiling.
+- [x] Set both cameras in `.env`. Raphael's laptop has `CAMERA_WRIST=host4_arm5_wrist` and `CAMERA_OVERHEAD=laptop:iPhone Camera` since 1:20 PM. For a simulator run, give the simulator's names on the command line: `CAMERA_OVERHEAD=sim_overview CAMERA_WRIST=sim_wrist uv run ...`. They win over `.env`.
+- [x] Run `./scripts/real_arm.sh uv run scripts/check_env.py`. It said "Ready" at 1:21 PM. Run it again before the full test: it now fails when the bench camera's picture is blank.
 
 ### B. Grip a component on the real arm (the `hold` lane, needs no key)
 
@@ -68,18 +69,21 @@ Built on 20 Dec at 1:20 PM. `projectx/voice/README.md` has the contract, the mea
 
 ### D. Two cameras
 
-- [ ] Gripper camera: already streaming. Confirm with `uv run rua camera list`.
-- [ ] Bench camera: plug it in, then `uv run python -m projectx.camera --out fixtures/overhead-bench.jpg` saves one frame. This has never been tried with a USB camera.
+- [x] Gripper camera: streaming, and `check_env.py` confirms it.
+- [ ] Bench camera: once the iPhone is on its stand, `uv run python -m projectx.camera "iPhone Camera" --out fixtures/overhead-bench.jpg` saves one frame. Look at it: nobody has seen the bench through this camera yet.
 - [ ] Save one frame from each camera with a component in the jaws into `fixtures/`, so the `checks` lane has real images to work on.
-- [ ] **Ask Raphael what "two cameras" must show in the full test:** both pictures on the app's screen, or both only passed to GPT. Today the `agent` lane passes both to GPT and shows neither.
+- [ ] **Ask Raphael what "two cameras" must show in the full test.** Today the `agent` lane passes both to GPT, and the app's page shows one picture next to each warning.
 
 ### E. Join it up (the `app` lane)
 
-- [ ] In `projectx/app`, open the arm with `connect()`, make `Holder(bench.client, bench.arm_name)` on the same connection and call `await holder.present()`.
-- [ ] For each piece of text from the `voice` lane: try `holder.command(text)` first. If it returns `None`, pass the text to GPT with `bench.do(text)`.
-- [ ] When `holder.command()` raises `Problem`, have GPT turn the reason into a reply on the app's screen. Raphael decided this: errors go to the screen through GPT, and the arm doesn't speak.
-- [ ] `connect()` needs the OpenAI key and both cameras, so section A comes first. For the arm alone, `hold_session()` needs neither.
-- [ ] Run the full test: `./scripts/real_arm.sh uv run python -m projectx.app --real-arm`.
+Built on 20 Dec at 1:17 PM by Raphael's other Claude session. `projectx/app/README.md` says what it does. **Only its start-up failure has been run. It has not run on the simulator or the real arm.**
+
+- [x] The app opens the arm, makes a `Holder` on the same connection and presents the jaws.
+- [x] Each spoken phrase goes to `holder.command(text)` first. "Stop" skips the queue.
+- [x] A phrase that isn't a hold command reaches GPT only if it starts with "arm" and the jaws are empty. Everything else is ignored, so talk in the hall moves nothing.
+- [x] A `Problem` becomes one GPT sentence on the engineer's page, http://127.0.0.1:8765/, with a camera picture.
+- [ ] **Run it on the simulator first:** `./scripts/sim.sh bench` in one terminal, then `CAMERA_OVERHEAD=sim_overview CAMERA_WRIST=sim_wrist VOICE_FILE=fixtures/voice-commands.m4a uv run python -m projectx.app`.
+- [ ] Run the full test, after section B: `./scripts/real_arm.sh uv run python -m projectx.app --real-arm`.
 
 ### F. After the full test
 
