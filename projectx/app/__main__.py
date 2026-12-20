@@ -296,7 +296,11 @@ thing, find the two cyan lines and the two yellow lines around its middle and re
 them: halfway between x250 and x300 is x 275. The grid is true for things lying on the \
 bench. A thing held up looks further from the picture's centre than it is, by about z / 550 \
 of its distance from the centre, since the phone is about 550 mm above the bench. So for \
-the jaws, trust the mm you are told, not the grid."""
+the jaws, trust the mm you are told, not the grid. A thing that stands up from the bench, such \
+as a cup or a bottle, shows its top, and the top looks further from the picture's centre than \
+the thing is: the rim of a cup 100 mm tall looks about 30 mm too far. The picture's centre is \
+near x 215, y 60. To drop something into a cup, aim at the middle of its bottom, which you can \
+see through its opening, not at the middle of its rim."""
 
 PICTURE = """The picture shows the bench from straight above. It is 1280 pixels wide and 720 \
 high. The arm reaches in from the top edge. x grows down the picture and y grows to the \

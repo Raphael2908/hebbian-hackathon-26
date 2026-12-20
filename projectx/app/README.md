@@ -173,6 +173,7 @@ About 20 spoken requests with a component in the jaws, the grid on. No fault, no
 - **"Tilt the component 180 degrees"** gave a tilt of 45, the most a script may tilt. To turn a board over, say "rotate", which rolls it.
 - **"Okay, hold on"** was read as stop. The arm was still, so nothing happened, but said during a move it will freeze the arm.
 - **GPT's waits:** a reading took 2.5 to 3.5 s. A script was ready 0.8 to 2.1 s after its reading when it was drafted early, and 3.5 to 4.7 s after when the phrase had waited in the queue.
+- **Dropping into a cup:** on a picture taken at 4:23 PM, with the cup's true middle at about x 280, y 150 and its rim about 41 mm in radius, GPT aimed at x 300, y 155 three times out of three: 20 mm off, because it reads the rim, which stands 95 mm up and so looks further out. One more sentence in the grid prompt (aim at the cup's bottom) brought that to x 288, y 160, about 12 mm off. GPT only, no arm.
 - **Not checked:** whether the two drops, "into the hole" at x 335, y 145 and "into the cup" at x 330, y 130, landed. Both opened the jaws 150 mm up. The camera gave a black picture when read at 4:21 PM, after the test, so the phone must be looked at before the next run.
 
 ## What other lanes may call
