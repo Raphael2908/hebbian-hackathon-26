@@ -17,13 +17,11 @@ Nothing to install: it is Python's own web server. Put the browser window where 
 
 ## What GPT sees
 
-`views.py` reads both cameras twice a second, for the page and for GPT. `Views(bench, screen).images()` gives the newest wrist and top-down frames as Responses API content items, each labelled, at low detail. A frame older than 2 s is left out, never sent stale. `HOW_TO_LOOK` is the prompt text that tells GPT to judge distances from them.
-
-Tried at 2:05 PM with saved simulator frames and `gpt-6.3-astra`: the pictures add about 0.3 s to a 2.5 to 3.2 s answer. "Lower it to just above the bench" became 1 step from the words alone, and 5 steps (the most `intent()` allows) with the pictures. Wiring `images()` into `intent()` is the next change to `__main__.py`.
+GPT reads each phrase from its words alone. When it writes a script it also gets the top-down camera's newest picture and where the jaws are. `views.py` (both cameras, twice a second, for the page and for GPT) was tried from 2:05 to 2:16 PM and taken out: see "Tried and taken out" below.
 
 ## Checking joints
 
-`joint_check.check_now(views, screen)` runs the `checks` lane on the top-down camera's newest frame and puts the result on the page: a coloured PASS, WARN, FAIL or UNCLEAR, GPT's sentence with where each fault is, and the photo it judged. `photos=[...]` checks given photos instead, such as the hold lane's frames of both sides. It takes about 3 to 4 s. It isn't wired to a spoken phrase yet: that needs a "check" action in `intent()` in `__main__.py`.
+`joint_check.check_now(views, screen)` runs the `checks` lane on the top-down camera's newest frame and puts the result on the page: a coloured PASS, WARN, FAIL or UNCLEAR, GPT's sentence with where each fault is, and the photo it judged. `photos=[...]` checks given photos instead, such as the hold lane's frames of both sides. It takes about 3 to 4 s. "I'm done" runs it: see the table below.
 
 ## What reaches the arm
 
