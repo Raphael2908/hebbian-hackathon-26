@@ -30,6 +30,13 @@ MARKS = {"pass": "PASS", "warn": "WARN", "fail": "FAIL", "unclear": "UNCLEAR"}
 ZOOM_CENTRE = (660 / 1280, 340 / 720)
 ZOOM_SIZE = 480 / 1280  # the square's side, as a fraction of the frame's width
 ZOOM_OUT_PX = 1200  # the zoom is enlarged to this many pixels across
+# What the page says when GPT can't judge: one plain sentence, not GPT's own wording.
+TOO_FAR = (
+    "Too far for the top-down camera to judge: hold the solder side about 10 cm under the phone."
+)
+WRONG_SIDE = (
+    "The solder side isn't facing the camera: turn the board over and say \"I'm done\" again."
+)
 NOTE = (
     "The engineer asked: check my joints. This is a close-up from the camera above the bench, "
     "enlarged, of the small circuit board held in the robot's white jaws. Judge only the "
@@ -71,6 +78,10 @@ async def check_now(
         photos = [await zoom(jpeg) for jpeg in photos]
     check = await check_joints(photos, note=NOTE)
     sentence = check.sentence
+    if check.verdict == "unclear":
+        said = sentence.lower()
+        turn = any(word in said for word in ("turn", "other side", "wrong side", "component side"))
+        sentence = WRONG_SIDE if turn else TOO_FAR
     if check.faults:
         sentence += " (" + "; ".join(f"{f.kind.replace('_', ' ')}: {f.where}" for f in check.faults)
         sentence += ")"
