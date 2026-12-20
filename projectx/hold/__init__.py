@@ -33,7 +33,11 @@ from projectx.agent import Problem, arm_session
 # Tune them on the real arm.
 HOLD_HEIGHT_MM = 160  # how high the jaws wait for the board
 HOLD_REACH_MM = (200, 220, 240, 260, 280, 300)  # how far out they may wait. Nearest wins
-SPEED = 30  # degrees a second at most, for every joint: slow enough to watch on a real arm
+# Degrees a second at most, for every joint. RUA's own top is 143. Everything ran at 30 until
+# 3:55 PM on 20 Dec (Raphael: "keep improving on the speed"); the fist bump ran at 60 on the
+# real arm at 3:33 PM.
+SPEED = 40  # with something in the jaws
+FREE_SPEED = 60  # with the jaws empty
 STEP_MM = 10  # one "lower" or "closer to me"
 # The simulated arm reaches every spot inside these limits with the hold spot's jaw angle.
 # Raphael, 20 Dec 2:39 PM: fewer fences. These are only an outer fence now. What stops a
@@ -504,7 +508,8 @@ class Holder:
             raise Problem(f"could not check a pose: {json.dumps(preview)[:200]}")
 
     async def _job(self, purpose: str, steps: list[dict]) -> dict:
-        steps = [{"max_joint_speed_degrees_per_second": SPEED, **step} for step in steps]
+        speed = SPEED if self.gripping else FREE_SPEED
+        steps = [{"max_joint_speed_degrees_per_second": speed, **step} for step in steps]
         return await self._call("run_job", {"purpose": purpose, "steps": steps}, purpose)
 
     async def _call(self, tool: str, arguments: dict, purpose: str = "check the hold spot") -> dict:

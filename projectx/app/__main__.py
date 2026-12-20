@@ -29,6 +29,7 @@ from collections.abc import AsyncIterator
 
 from hebbian_rua.client.environment import load_environment
 
+from projectx.camera.grid import draw as draw_grid
 from projectx.agent import DEFAULT_MODEL, Bench, Problem, connect
 from projectx.app import easter
 from projectx.app.joint_check import check_now
@@ -130,6 +131,45 @@ SET_DOWN = (
 CAN_DO = "The arm can hold a thing, let go, put it down, and move it in 10 mm steps."
 
 
+def thinking() -> dict:
+    """How long GPT thinks before it answers. "low" is the least gpt-6.3-astra takes, and it
+    gave the same answers as the default on 12 phrases and 4 plans, about 1 s sooner each
+    (20 Dec 3:53 PM). GPT_EFFORT in .env changes it, and GPT_EFFORT= leaves it to the model.
+    """
+    effort = os.environ.get("GPT_EFFORT", "low")
+    return {"reasoning": {"effort": effort}} if effort else {}
+
+
+# Raphael, 3:50 PM: "keep improving on the speed". These whole phrases mean one thing, so the
+# arm acts on them without the 3 s wait for GPT. Anything else still goes to GPT, in any words.
+QUICK = {
+    "grip": ("hold this", "hold it", "hold that", "hold the board", "hold the component"),
+    "release": ("let go", "release", "release it", "let it go"),
+    "put_down": ("put it down", "put down", "put that down"),
+    "closer": ("closer", "closer to me", "come closer", "towards me"),
+    "further": ("further", "further away", "away from me"),
+    "lower": ("lower", "lower it", "go lower", "move it lower"),
+    "higher": ("higher", "go higher", "raise it", "move it higher"),
+    "left": ("to the left", "move left", "to my left", "move it left"),
+    "right": ("to the right", "move right", "to my right", "move it right"),
+    "check": ("check for me", "check it", "check my joints", "check the joints"),
+}
+FILLER = {"okay", "ok", "now", "please", "and", "so", "alright", "then", "grippy"}
+
+
+def quick(text: str) -> tuple[str, int] | None:
+    """The action for a phrase that is one of QUICK word for word, with a plain 40 mm move."""
+    if os.environ.get("QUICK_PHRASES", "1") == "0":
+        return None
+    said = words(text)
+    while said and said[0] in FILLER:
+        said = said[1:]
+    while said and said[-1] in FILLER:
+        said = said[:-1]
+    phrase = " ".join(said)
+    return next(((action, 4) for action, phrases in QUICK.items() if phrase in phrases), None)
+
+
 async def intent(text: str, gripping: bool, images=()) -> tuple[str, int] | None:
     """GPT works out what the engineer wants, in any words. None if GPT can't be reached."""
     from openai import AsyncOpenAI, OpenAIError
@@ -143,6 +183,7 @@ async def intent(text: str, gripping: bool, images=()) -> tuple[str, int] | None
                 model=model,
                 instructions=INTENT,
                 input=[{"role": "user", "content": content}],
+                **thinking(),
             )
     except OpenAIError:
         return None
@@ -192,6 +233,12 @@ towards them if they ask for that, then open(). To set it down on the bench, wri
 put_down() alone: it lowers first and opens the jaws itself. When the jaws hold something and the engineer names a thing, take it \
 that the jaws hold that thing, unless the picture clearly shows it lying on the bench.
 
+The arm carries its own small camera on top of the jaws: a square circuit board about 35 mm \
+wide with a lens in the middle and a cable. It is part of the arm. It is never the \
+component, the board or the thing the engineer means, and never something to pick up or \
+inspect. What the jaws hold is at their tips, past that camera, and the camera often hides \
+it in the picture.
+
 The speech model mishears in the noisy hall: "head" is nearly always "hand", so "where \
 my head is" means the engineer's hand in the picture. Do what is asked. The engineer is watching, the arm is slow, and "stop" freezes it, so a \
 plain request to move, turn, hold, pass or let go is safe: write the lines for it. When \
@@ -213,6 +260,16 @@ Twelve lines at most."""
 # GPT measures from the jaws in each picture, so the phone may move between runs. A fixed
 # pixel-to-mm formula found the marker at 2:23 PM and missed by 60 mm at 2:35 PM, after the
 # phone's stand had been nudged.
+GRID = """The picture shows the bench from straight above, with a grid drawn on it in the \
+arm's own mm. Each cyan line across the picture is one x, labelled like x250 at the left \
+edge, the middle and the right edge. Each yellow line down the picture is one y, labelled \
+like y-100 at the top, the middle and the bottom. The lines are 50 mm apart. To place a \
+thing, find the two cyan lines and the two yellow lines around its middle and read between \
+them: halfway between x250 and x300 is x 275. The grid is true for things lying on the \
+bench. A thing held up looks further from the picture's centre than it is, by about z / 550 \
+of its distance from the centre, since the phone is about 550 mm above the bench. So for \
+the jaws, trust the mm you are told, not the grid."""
+
 PICTURE = """The picture shows the bench from straight above. It is 1280 pixels wide and 720 \
 high. The arm reaches in from the top edge. x grows down the picture and y grows to the \
 right. On the bench a mm is about 1.4 pixels: check that against the laptop keys, which are \
@@ -226,7 +283,9 @@ are. For a request that needs you to see the bench, write only say("...") and te
 engineer the bench camera is off."""
 
 
-async def plan(text: str, jpeg: bytes | None, where: list[float], gripping: bool) -> list[str]:
+async def plan(
+    text: str, jpeg: bytes | None, where: list[float], gripping: bool, grid: bool = False
+) -> list[str]:
     """GPT writes the whole move as a script, in one reply. The lines, as it wrote them."""
     from openai import AsyncOpenAI, OpenAIError
 
@@ -247,8 +306,11 @@ async def plan(text: str, jpeg: bytes | None, where: list[float], gripping: bool
         async with AsyncOpenAI(timeout=40) as openai:
             response = await openai.responses.create(
                 model=model,
-                instructions=PLAN.format(picture=PICTURE if jpeg else NO_PICTURE),
+                instructions=PLAN.format(
+                    picture=(GRID if grid else PICTURE) if jpeg else NO_PICTURE
+                ),
                 input=[{"role": "user", "content": content}],
+                **thinking(),
             )
     except OpenAIError as error:
         raise Problem(f"GPT could not be reached to plan that ({type(error).__name__})")
@@ -264,7 +326,10 @@ async def explain(said: str, reason: str) -> str:
     try:
         async with AsyncOpenAI(timeout=10) as openai:
             response = await openai.responses.create(
-                model=model, instructions=EXPLAIN, input=f"{context}What went wrong: {reason}"
+                model=model,
+                instructions=EXPLAIN,
+                input=f"{context}What went wrong: {reason}",
+                **thinking(),
             )
         return response.output_text.strip() or reason
     except OpenAIError:
@@ -325,7 +390,7 @@ class App:
         self.gpt_running = False
         self.gpt_holds = False  # GPT picked something up, so GPT also moves it and sets it down
         # Phrases said while the arm moves, each with GPT's reading of it on the way.
-        self.waiting: asyncio.Queue[tuple[str, asyncio.Task | None]] = asyncio.Queue()
+        self.waiting: asyncio.Queue[tuple] = asyncio.Queue()  # (phrase, reading, draft)
         self.running: asyncio.Task | None = None
 
     async def picture(self) -> bytes | None:
@@ -342,8 +407,8 @@ class App:
         while True:
             if not self.gpt_running:  # GPT reads this camera itself while it drives
                 jpeg = await self.picture()
-                if jpeg:
-                    self.screen.live(jpeg)
+                if jpeg:  # the page shows the grid GPT reads, when there is one
+                    self.screen.live(await asyncio.to_thread(draw_grid, jpeg) or jpeg)
             await asyncio.sleep(0.5)
 
     async def warn(self, text: str) -> None:
@@ -376,13 +441,27 @@ class App:
             show("back to the hold spot with open jaws")
             await self.holder.present()
 
-    async def script(self, text: str) -> None:
-        """GPT writes the whole move in one reply, and the arm runs it line by line."""
-        holder, started = self.holder, time.monotonic()
+    async def draft(self, text: str) -> tuple[list[str], float]:
+        """GPT's script for the request, and how long GPT took to write it."""
+        started = time.monotonic()
         # The top-down picture is the camera on this laptop. The arm's own camera is no map.
         jpeg = await self.picture() if self.bench.laptop else None
-        lines = await plan(text, jpeg, await holder._where(), holder.gripping)
-        show(f"gpt wrote {len(lines)} lines in {time.monotonic() - started:.1f} s")
+        # With BENCH_MARKS set, GPT gets the picture with a grid in the arm's mm drawn on it.
+        gridded = await asyncio.to_thread(draw_grid, jpeg) if jpeg else None
+        where, gripping = await self.holder._where(), self.holder.gripping
+        lines = await plan(text, gridded or jpeg, where, gripping, grid=bool(gridded))
+        return lines, time.monotonic() - started
+
+    async def script(self, text: str, drafted: asyncio.Task | None = None) -> None:
+        """GPT writes the whole move in one reply, and the arm runs it line by line.
+
+        `drafted` is a draft() started when the phrase was heard, while GPT was still reading
+        what it meant: the two answers come about 3 s sooner together than one after the other.
+        """
+        holder, started = self.holder, time.monotonic()
+        lines, took = await (drafted or self.draft(text))
+        early = f", {time.monotonic() - started:.1f} s of it after the reading" if drafted else ""
+        show(f"gpt wrote {len(lines)} lines in {took:.1f} s{early}")
         holder.stopped = False
         for line in lines[:14]:
             if self.stopped:
@@ -473,12 +552,17 @@ class App:
 
     async def read(self, text: str) -> tuple[str, int] | None:
         """Ask GPT what the phrase means, as soon as it is heard. A stop acts at once."""
-        decided = await intent(text, self.holder.gripping or self.gpt_holds)
+        started = time.monotonic()
+        known = quick(text)
+        decided = known or await intent(text, self.holder.gripping or self.gpt_holds)
         if decided:
             action, times = decided
             label = SAID.get(action) or f"{action} {times * 10} mm"
             self.screen.mic(True, LISTENING, heard=f"{text}  ->  {label}")
-            show(f"gpt reads it as: {label}")
+            if known:
+                show(f"a phrase the arm knows: {label} (no wait for GPT)")
+            else:
+                show(f"gpt reads it as: {label} ({time.monotonic() - started:.1f} s)")
             if action == "stop":
                 await self.freeze()
         return decided
@@ -492,7 +576,9 @@ class App:
             self.running.cancel()  # the hold lane's own moves end by themselves
         show("stopped. The arm holds still")
 
-    async def carry_out(self, text: str, reading: asyncio.Task | None = None) -> None:
+    async def carry_out(
+        self, text: str, reading: asyncio.Task | None = None, drafted: asyncio.Task | None = None
+    ) -> None:
         self.stopped = False
         try:
             if egg(text):
@@ -521,6 +607,9 @@ class App:
                     await self.gpt_task(request)
                 return
             decided = await reading if reading else await intent(text, gripping)
+            if drafted and (decided is None or decided[0] != "task" or self.gpt_holds):
+                drafted.cancel()  # GPT read it as something else: the draft isn't needed
+                drafted = None
             if decided is None:  # GPT can't be reached: the few phrases the arm knows itself
                 line = await self.holder.command(text)
                 show(line or "ignored: GPT can't be reached, and it isn't a phrase the arm knows")
@@ -540,7 +629,7 @@ class App:
                 else:
                     await self.gpt_task(SET_DOWN if action == "put_down" else text)
             elif action == "task":
-                await self.script(text)
+                await self.script(text, drafted)
             else:
                 show(await self.holder.act(action, times))
                 if self.hand and self.holder.gripping and not gripping:
@@ -555,9 +644,9 @@ class App:
 
     def drop_waiting(self) -> None:
         while not self.waiting.empty():
-            _, reading = self.waiting.get_nowait()
-            if reading:
-                reading.cancel()
+            for task in self.waiting.get_nowait()[1:]:
+                if task:
+                    task.cancel()
 
     async def listen(self, lines: AsyncIterator[str]) -> None:
         """Carry out each phrase in turn. "Stop" never waits: it freezes the arm at once."""
@@ -565,8 +654,8 @@ class App:
 
         async def work() -> None:
             while True:
-                text, reading = await waiting.get()
-                self.running = asyncio.create_task(self.carry_out(text, reading))
+                text, reading, drafted = await waiting.get()
+                self.running = asyncio.create_task(self.carry_out(text, reading, drafted))
                 with contextlib.suppress(asyncio.CancelledError):
                     await self.running
                 self.running = None
@@ -579,10 +668,14 @@ class App:
                     continue
                 if self.running:
                     show("queued until the arm finishes")
-                reading = None
+                reading = drafted = None
                 if self.for_gpt_agent(text) is None and not egg(text) and not gesture(text):
+                    idle = not self.running and waiting.empty() and not self.gpt_holds
                     reading = asyncio.create_task(self.read(text))
-                waiting.put_nowait((text, reading))
+                    # With the arm at rest, GPT starts on the script too, in case it is one.
+                    if idle and not quick(text) and os.environ.get("DRAFT_EARLY", "1") != "0":
+                        drafted = asyncio.create_task(self.draft(text))
+                waiting.put_nowait((text, reading, drafted))
             while self.running or not waiting.empty():  # no more phrases: finish what was asked
                 await asyncio.sleep(0.1)
         finally:

@@ -136,6 +136,24 @@ Added after 2:58 PM, when Raphael asked for the arm to be fun too: a fist bump (
 - **3:33 to 3:40 PM, real arm, fist bump and high five with no GPT call:** they start the moment the phrase is heard. High five 3.3 s. Fist bump 11.2 s, three times: too slow, because RUA moves the jaws at about 23 degrees a second whatever speed is asked, and shutting and opening them is 7.5 s of it. From 3:40 PM the jaws close 60% of the way (`FIST` in the hold lane): 4.7 s on the simulator.
 - **The same run, with a marker and then a screwdriver held:** "fully extend the arm" went to 360 mm out and held, the first real run of the stretch limit. "Move the arm up and inspect the marker": up to 220 mm, `roll(90)`, `roll(-90)`. "Move to where the screwdriver is": GPT sent the jaws to (296, 168). "Pick up the screwdriver": GPT said it was out of reach and asked for the handle between the jaws. "Put that screwdriver into the cup": above the cup, down to 165 mm, `open()`, back up. The engineer: "close enough". "We are done. Reset": back to (200, 0, 200).
 
+### Faster, and a grid for GPT: 3:50 to 4:05 PM, simulator only
+
+The arm dropped out again at 3:44:56 PM. It is the Raspberry Pi, not our moves: `TODO.md` has the evidence. Raphael, 3:50 PM: "Run the sims for now. keep improving on the speed."
+
+| What changed | Before | After | Switch |
+| --- | --- | --- | --- |
+| GPT thinks less on every call (`reasoning effort low`, the least `gpt-6.3-astra` takes). Same answers on 12 phrases and 4 plans | reading 3.9 s, script 4.4 s | reading 2.7 s, script 3.5 s | `GPT_EFFORT` |
+| A whole phrase that means one thing ("hold this", "lower", "to the left", "let go", "put it down", "check for me": `QUICK`) acts with no GPT call. Anything else still goes to GPT, in any words | about 3 s wait | no wait | `QUICK_PHRASES=0` turns it off |
+| With the arm at rest, GPT starts the script when the phrase is heard, while it still reads what the phrase means. Costs one extra GPT call for each phrase heard | "rotate it 90 degrees" started about 6 s after it was said | 3.0 s | `DRAFT_EARLY=0` turns it off |
+| Moves run faster (the hold lane's `SPEED` and `FREE_SPEED`) | 30 degrees a second | 40 with a part, 60 with empty jaws | |
+| Fist bump: no GPT, one job, jaws close 60% of the way | 6 s wait, then about 20 s | starts at once, 4.7 s | |
+
+Checked on the bench simulator at 3:57 PM, 21 typed phrases through the app, all handled. Not yet run on the real arm: every row above but the first fist bump.
+
+**GPT took the arm's own camera for the component** (Raphael, 3:45 PM). From above, the wrist camera is a bare square circuit board with a lens, right over the jaws. `PLAN` and the joint check's prompts now say it is part of the arm and never the thing to judge or pick up.
+
+**A grid in the arm's own mm, drawn on the picture** (`projectx/camera/grid.py`). Raphael, 3:50 PM: "the positioning is tough because we only have a 2d image, is there a reference object that we can provide to help? we have a ruler". Two marks on the bench at places the arm knows, such as the ends of a ruler taped to the mat, go in `.env` as `BENCH_MARKS`. The app then draws lines every 50 mm, labelled x and y, on the picture GPT plans from and on the page. On one saved picture GPT placed four things 4 mm off on average with the grid (worst 7 mm), and 18 mm off without it (worst 81 mm), three tries each, against my own reading of the pixels. `BENCH_MARKS` is not set yet: the marks need the real arm, to touch two spots on the mat.
+
 Still true: at 1280 x 720 from above, a solder joint is a few pixels wide, so expect UNCLEAR from the check even with the right side up.
 
 ## What other lanes may call

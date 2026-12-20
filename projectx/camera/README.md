@@ -20,6 +20,8 @@ devices()                             # the names of the cameras macOS sees
 - `snapshot()` never returns an old frame. If the camera stopped, it reopens it once, then raises `CameraError`.
 - One ffmpeg process keeps the camera open and keeps 2 frames a second, so a snapshot is instant. Close the camera when done (the `with` block does it).
 
+`projectx.camera.grid.draw(jpeg)` gives the same picture with a grid in the arm's own mm drawn on it, or `None` when `BENCH_MARKS` isn't set in `.env`. `to_mm(u, v, marks())` and `to_pixel(x, y, marks())` turn a pixel into a bench spot and back. `BENCH_MARKS` holds two marks on the bench, each as its pixel and its x and y in mm: `"330,118=172,-184; 343,408=379,-175"`. Try it on a saved picture with `uv run python -m projectx.camera.grid IN.jpg OUT.jpg`.
+
 ## Run it alone
 
 ```sh

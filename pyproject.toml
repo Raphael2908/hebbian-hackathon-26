@@ -8,6 +8,7 @@ dependencies = [
     # Pinned on purpose. The SDK must match the RUA server we connect to.
     # Check with `uv run rua version` and see README.md before changing it.
     "hebbian-rua[openai]==0.3.0",
+    "pillow>=13.0.0",
     "sounddevice>=0.5.6",
 ]
 
