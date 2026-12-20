@@ -410,7 +410,7 @@ class App:
         jpeg = await self.picture()
         if not jpeg:
             raise Problem("the top-down camera gave no picture, so nothing was checked")
-        return await check_now(None, self.screen, photos=[jpeg])
+        return await check_now(None, self.screen, photos=[jpeg], picture=self.picture)
 
     def for_gpt_agent(self, text: str) -> str | None:
         """The request after the wake word, if the phrase starts with it."""
