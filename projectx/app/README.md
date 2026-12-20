@@ -9,10 +9,16 @@ The demo at the bench. The engineer speaks. The arm holds the board, moves it an
 The app opens one local page, http://127.0.0.1:8765/, in the browser. It shows only:
 
 - **The mic:** a green, pulsing dot while it listens, and the last phrase it heard.
-- **The bench:** a live picture from the bench camera (the simulator's overview camera on the simulator), renewed twice a second.
+- **Both cameras, side by side:** the arm's own camera (`CAMERA_WRIST`, on the gripper) and the top-down camera (`CAMERA_OVERHEAD`; the simulator's overview on the simulator), each renewed twice a second.
 - **Warnings:** one sentence from GPT for each problem, newest on top, with the bench camera's picture from that moment.
 
 Nothing to install: it is Python's own web server. Put the browser window where the engineer can see it.
+
+## What GPT sees
+
+`views.py` reads both cameras twice a second, for the page and for GPT. `Views(bench, screen).images()` gives the newest wrist and top-down frames as Responses API content items, each labelled, at low detail. A frame older than 2 s is left out, never sent stale. `HOW_TO_LOOK` is the prompt text that tells GPT to judge distances from them.
+
+Tried at 2:05 PM with saved simulator frames and `gpt-6.3-astra`: the pictures add about 0.3 s to a 2.5 to 3.2 s answer. "Lower it to just above the bench" became 1 step from the words alone, and 5 steps (the most `intent()` allows) with the pictures. Wiring `images()` into `intent()` is the next change to `__main__.py`.
 
 ## What reaches the arm
 
