@@ -11,7 +11,8 @@ from projectx.hold import Holder, hold_session
 
 async with hold_session() as holder:  # its own connection to the arm
     await holder.present()  # move to the hold spot with open jaws
-    line = await holder.command("lower, lower")  # what the engineer said
+    line = await holder.act("lower", 2)  # an action GPT picked: see ACTIONS
+    line = await holder.command("lower, lower")  # or one of the few phrases the arm knows itself
     await holder.stop()  # freeze the arm at once, from any task
 
 holder = Holder(bench.client, bench.arm_name)  # on a connection the agent lane already has
@@ -20,7 +21,7 @@ holder.position = None  # after anything else moved the arm: the next step reads
 
 The `app` lane relies on `holder.position = None` and on `holder.gripping`. Keep both when you change `Holder`.
 
-`command(text)` takes the engineer's words and returns one line for the screen. It returns `None` when the words aren't one of its commands, so the caller can pass them on to GPT. When the arm can't do it, it raises `Problem`, the agent lane's, with the reason.
+`act(action, times)` does one of `ACTIONS` (`grip`, `put_down`, `closer`, `further`, `lower`, `higher`) and returns one line for the screen. The app uses it: GPT works out what the engineer means, in any words, and picks the action. `command(text)` is the same with no GPT, for typing and for when GPT can't be reached: it knows only the phrases in the table below. `command(text)` takes the engineer's words and returns one line for the screen. It returns `None` when the words aren't one of its commands, so the caller can pass them on to GPT. When the arm can't do it, it raises `Problem`, the agent lane's, with the reason.
 
 | The engineer says | The arm |
 | --- | --- |
@@ -71,6 +72,8 @@ First runs on the real arm, 20 Dec, through RUA Cloud with `./scripts/real_arm.s
 | 11:59 AM | 50 mm to the left in a straight line, then back, with the same script and `--back` | Worked both ways. Out, it measured 48.5 mm sideways but also sagged 11.2 mm lower. Back, it ended 1.7 mm to the side of the start and 1.3 mm low |
 | 1:33 PM | Asked the arm about the hold flow's poses. Nothing moved | With the old hold spot (200 mm out, 200 mm up) the arm could not go lower at all, and could not reach the put-down height. The changed code picks 280 mm out and 160 mm up with the jaws almost level. From there the arm says it can do 10 steps lower, 4 higher, 4 closer, 4 further, and the whole put-down |
 | 1:42 PM | The flow's first move, `present()`: from rest to the hold spot with open jaws, 10 s there, then home | Worked, in 4.8 s. From its rest pose the arm picked 300 mm out, not 280. It measured 298.7 mm out and 150.4 mm up, so 9.6 mm lower than asked, and it stayed there without moving for the 10 s |
+| 1:46 PM | The full spoken test through the app: Raphael at the bench with a real component | Worked. "Hold this" and "Hold it" gripped the component, and "Put it down" lowered it to the bench and opened the jaws. The fixed phrases were the problem: "grab it", "close the gripper" and "let go" did nothing |
+| 1:55 PM | The same with GPT reading every phrase | Worked. "Okay, hold" gripped, "Release it" put the board down, and "Can you grab the screwdriver?" got a GPT reply on the page that the arm can't |
 
 - **Expect about 1 mm of error on a small move.** After the 10 mm move the arm went home and ended 1.3 mm from where it started. The error adds up: after three runs it rested 3 mm from where it began.
 - **At the hold spot the arm sits about 10 mm low.** Steps are 10 mm from where it was sent, so they stay even, but every height is about 10 mm under the number. The put-down lets go at about 50 mm, not 60.

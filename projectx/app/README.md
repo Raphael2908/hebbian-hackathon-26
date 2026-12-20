@@ -16,12 +16,18 @@ Nothing to install: it is Python's own web server. Put the browser window where 
 
 ## What reaches the arm
 
-| The engineer says | Goes to |
+| The engineer says | What happens |
 | --- | --- |
-| hold this, closer to me, further, lower, higher, release, put it down | The `hold` lane, straight away, with no GPT |
-| anything with "stop" in it | `holder.stop()` at once, even while a move runs. Queued phrases are dropped |
-| "arm, ..." such as "arm, show me the board" | GPT through the `agent` lane, only while the jaws are empty |
-| anything else | Ignored, so talk in the hall moves nothing |
+| Anything, in their own words: "grab it", "bring it down a bit", "towards me two centimetres", "let go" | GPT (`gpt-6.3-astra`) reads the phrase and picks one of the arm's actions: grip, put down, closer, further, lower, higher, with a number of 10 mm steps. The `hold` lane carries it out |
+| The word "stop", anywhere | `holder.stop()` at once, with no wait for GPT, even while a move runs. Queued phrases are dropped |
+| Another way to say stop, such as "hold on, don't move" | GPT reads it as stop and the arm freezes as soon as GPT answers, ahead of anything queued |
+| Something the arm can't do, such as "move left" or "grab the screwdriver" | GPT says so in one sentence on the page |
+| Talk that isn't for the arm | GPT answers "none" and nothing moves |
+| "arm, ..." such as "arm, show me the board" | GPT drives the arm itself through the `agent` lane, only while the jaws are empty. Never run on the real arm |
+
+GPT only chooses among those actions. It never moves the arm freely here, so every move is still one the `hold` lane checks first. `INTENT_MODEL` in the environment picks another model for this. If GPT can't be reached, the app falls back to the few fixed phrases the `hold` lane knows.
+
+**How long it takes:** about 4 s from the end of a sentence to the arm moving: 0.4 s to hear the pause, about 1 s for the speech model and about 2.6 s for `gpt-6.3-astra`. On the same 13 phrases, `gpt-4.1-mini` took 1.8 s and got all 13 right, where astra got 11.
 
 After a command fails, the phrases queued behind it are dropped. When the phrases end (a `VOICE_FILE` recording runs out), the app finishes what was asked before it quits. When the jaws hold a board, GPT gets nothing: the page says to put the board down first. A failed GPT run shows GPT's own reason. A `Problem` from the arm, a camera or the mic goes through GPT first, and if GPT can't be reached the plain reason shows.
 

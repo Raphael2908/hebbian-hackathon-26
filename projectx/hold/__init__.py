@@ -41,6 +41,9 @@ PUT_DOWN_HEIGHT_MM = 60  # the jaws let go this high over the bench, and nowhere
 PUT_DOWN_STAGE_MM = 25  # the board goes down in stages, so it travels straight down
 
 STEPS = {"closer": (1, 0), "further": (-1, 0), "lower": (0, -1), "higher": (0, 1)}
+ACTIONS = ("grip", "put_down", *STEPS)  # what act() can do
+# The few phrases the arm knows with no GPT: for typing, and for when GPT can't be reached.
+# The app doesn't lean on these. It asks GPT what the engineer means, in any words.
 PHRASES = {
     "hold this": "grip",
     "hold it": "grip",
@@ -55,6 +58,25 @@ PHRASES = {
     "lower": "lower",
     "higher": "higher",
 }
+FILLERS = set("ok okay please now so and then just a bit little more".split())
+
+
+def understand(text: str) -> tuple[str | None, int]:
+    """Which action the words ask for, and how many times. (None, 0) if they aren't ours."""
+    words = re.sub(r"[^a-z]+", " ", text.lower()).split()
+    if "stop" in words:
+        return "stop", 1
+    while words and words[0] in FILLERS:
+        words.pop(0)
+    while words and words[-1] in FILLERS:
+        words.pop()
+    if not words:
+        return None, 0
+    action = PHRASES.get(words[0])
+    if len(set(words)) == 1 and action in STEPS:
+        return action, len(words)  # "lower, lower, lower" or "down, down"
+    action = PHRASES.get(" ".join(words))
+    return (action, 1) if action else (None, 0)
 
 
 class Holder:
@@ -70,15 +92,26 @@ class Holder:
         self.stopped = False
 
     async def command(self, text: str) -> str | None:
-        """Carry out one spoken command. Gives a line for the screen, or None if it isn't ours."""
-        words = re.sub(r"[^a-z]+", " ", text.lower()).split()
-        if "stop" in words:
+        """Carry out one typed or spoken command, from the few phrases the arm knows itself.
+
+        Gives a line for the screen, or None if the words aren't among them.
+        """
+        action, times = understand(text)
+        if action == "stop":
             await self.stop()
             return "stopped"
-        repeated = len(set(words)) == 1 and words[0] in STEPS
-        action = words[0] if repeated else PHRASES.get(" ".join(words))
         if action is None:
             return None
+        return await self.act(action, times)
+
+    async def act(self, action: str, times: int = 1) -> str:
+        """Do one of ACTIONS: grip, put_down, closer, further, lower or higher.
+
+        `times` is the number of 10 mm steps for a move. Gives a line for the screen.
+        This is what a caller uses once GPT has worked out what the engineer wants.
+        """
+        if action not in ACTIONS:
+            raise Problem(f"the arm has no action called {action}")
         self.stopped = False
         if action == "grip":
             if self.gripping:
@@ -94,7 +127,7 @@ class Holder:
             return "put down. The jaws are open at the hold spot again"
         done = 0
         try:
-            for _ in range(len(words) if repeated else 1):
+            for _ in range(max(1, times)):
                 if self.stopped:
                     break
                 await self.step(action)

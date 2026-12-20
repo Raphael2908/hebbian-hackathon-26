@@ -29,7 +29,7 @@ from hebbian_rua.client.environment import load_environment
 
 from projectx.agent import DEFAULT_MODEL, Bench, Problem, connect
 from projectx.app.screen import Screen
-from projectx.hold import Holder
+from projectx.hold import ACTIONS, Holder
 
 WAKE_WORD = "arm"  # a spoken phrase reaches GPT only when it starts with this word
 LISTENING = "Mic on, listening"
@@ -47,6 +47,58 @@ def show(line: str) -> None:
 
 def words(text: str) -> list[str]:
     return re.sub(r"[^a-z]+", " ", text.lower()).split()
+
+
+INTENT = """You decide what a robot arm on an electronics bench does next. An engineer is \
+soldering and speaks to the arm. You get one phrase at a time, written down by a speech model \
+in a noisy hall, so many phrases are other people talking, or the engineer talking to someone \
+else.
+
+The arm is a third hand. It can only do these things:
+grip - close the jaws on the board the engineer holds between them (hold, grab, take, clamp, \
+close the gripper)
+put_down - lower the board to the bench and open the jaws. Use it for any wish to let go, \
+release, drop, open or set down
+closer N - move the board N steps of 10 mm towards the engineer
+further N - move it N steps away from the engineer
+lower N - move it N steps down
+higher N - move it N steps up
+stop - freeze at once (wait, hold on, don't move, freeze, careful)
+unable - an instruction to the arm that is none of the above, such as moving left or right, \
+tilting, turning or fetching something
+none - the phrase is not an instruction to the arm
+
+The arm can move with or without a board in its jaws.
+
+Answer with one line and nothing else: the action, then N for a move. N is 1 unless they ask \
+for more, and 5 at most. If you are not sure the phrase is an instruction to the arm, answer \
+none."""
+SAID = {
+    "grip": "hold it",
+    "put_down": "put it down",
+    "none": "not for the arm",
+    "unable": "the arm can't do that",
+}
+CAN_DO = "The arm can hold the board, put it down, and move it closer, further, lower or higher."
+
+
+async def intent(text: str, gripping: bool) -> tuple[str, int] | None:
+    """GPT works out what the engineer wants, in any words. None if GPT can't be reached."""
+    from openai import AsyncOpenAI, OpenAIError
+
+    model = os.environ.get("INTENT_MODEL") or os.environ.get("OPENAI_MODEL") or DEFAULT_MODEL
+    state = "The jaws hold a board." if gripping else "The jaws are open and empty."
+    try:
+        async with AsyncOpenAI(timeout=8) as openai:
+            response = await openai.responses.create(
+                model=model, instructions=INTENT, input=f'{state} The phrase: "{text}"'
+            )
+    except OpenAIError:
+        return None
+    answer = re.sub(r"[^a-z0-9_]+", " ", response.output_text.lower()).split()
+    action = answer[0] if answer and answer[0] in (*ACTIONS, "stop", "unable") else "none"
+    times = int(answer[1]) if len(answer) > 1 and answer[1].isdigit() else 1
+    return action, max(1, min(times, 5))
 
 
 async def explain(said: str, reason: str) -> str:
@@ -117,7 +169,9 @@ class App:
         self.hand = hand  # the bench simulator's stand-in hand, with --sim-part
         self.stopped = False  # "stop" was said during the current command
         self.gpt_running = False
-        self.waiting: asyncio.Queue[str] = asyncio.Queue()  # phrases said while the arm moves
+        # Phrases said while the arm moves, each with GPT's reading of it on the way.
+        self.waiting: asyncio.Queue[tuple[str, asyncio.Task | None]] = asyncio.Queue()
+        self.running: asyncio.Task | None = None
 
     async def picture(self) -> bytes | None:
         """A frame from the bench camera: on this laptop, or in RUA (the simulator's overview)."""
@@ -152,28 +206,61 @@ class App:
         if result.outcome != "succeeded":
             await self.warn(result.reason)  # already a sentence from GPT
 
-    async def carry_out(self, text: str) -> None:
-        self.stopped = False
+    def for_gpt_agent(self, text: str) -> str | None:
+        """The request after the wake word, if the phrase starts with it."""
         said = words(text)
-        to_gpt = said[:1] == [WAKE_WORD] or said[:2] == ["hey", WAKE_WORD]
-        if to_gpt:
-            text = " ".join(said[said.index(WAKE_WORD) + 1 :])
+        if said[:1] == [WAKE_WORD] or said[:2] == ["hey", WAKE_WORD]:
+            return " ".join(said[said.index(WAKE_WORD) + 1 :])
+        return None
+
+    async def read(self, text: str) -> tuple[str, int] | None:
+        """Ask GPT what the phrase means, as soon as it is heard. A stop acts at once."""
+        decided = await intent(text, self.holder.gripping)
+        if decided:
+            action, times = decided
+            label = SAID.get(action) or f"{action}{f' x {times}' if times > 1 else ''}"
+            self.screen.mic(True, LISTENING, heard=f"{text}  ->  {label}")
+            if action == "stop":
+                await self.freeze()
+        return decided
+
+    async def freeze(self) -> None:
+        """Stop the arm at once and forget what was waiting."""
+        self.drop_waiting()
+        self.stopped = True
+        await self.holder.stop()
+        if self.running and self.gpt_running:
+            self.running.cancel()  # the hold lane's own moves end by themselves
+        show("stopped. The arm holds still")
+
+    async def carry_out(self, text: str, reading: asyncio.Task | None = None) -> None:
+        self.stopped = False
         try:
+            request = self.for_gpt_agent(text)
             gripping = self.holder.gripping
-            line = await self.holder.command(text)
-            if self.hand and self.holder.gripping and not gripping:
-                self.hand.let_go()  # the jaws have it: the stand-in hand lets go
-            if line is not None:
-                show(line)
-            elif self.spoken and not to_gpt:
-                show(f'ignored: not a command, and it doesn\'t start with "{WAKE_WORD}"')
-            elif self.holder.gripping:
-                await self.warn(
-                    f'"{text}" is not a hold command, and GPT never moves a held board. '
-                    'Say "put it down" first.'
-                )
-            elif text:
-                await self.ask_gpt(text)
+            if request is not None:
+                if gripping:
+                    await self.warn(
+                        f'"{request}" is a job for GPT, and GPT never moves a held board. '
+                        "Put the board down first."
+                    )
+                elif request:
+                    await self.ask_gpt(request)
+                return
+            decided = await reading if reading else await intent(text, gripping)
+            if decided is None:  # GPT can't be reached: the few phrases the arm knows itself
+                line = await self.holder.command(text)
+                show(line or "ignored: GPT can't be reached, and it isn't a phrase the arm knows")
+                return
+            action, times = decided
+            if action == "none":
+                show("ignored: GPT heard no instruction for the arm")
+            elif action == "unable":
+                await self.warn(await explain(text, f"the arm has no way to do that. {CAN_DO}"))
+            elif action != "stop":  # a stop already froze the arm in read()
+                show(await self.holder.act(action, times))
+                if self.hand and self.holder.gripping and not gripping:
+                    self.hand.let_go()  # the jaws have it: the stand-in hand lets go
         except Problem as problem:
             self.drop_waiting()  # don't carry on blindly after a command that failed
             if self.stopped:
@@ -183,43 +270,41 @@ class App:
 
     def drop_waiting(self) -> None:
         while not self.waiting.empty():
-            self.waiting.get_nowait()
+            _, reading = self.waiting.get_nowait()
+            if reading:
+                reading.cancel()
 
     async def listen(self, lines: AsyncIterator[str]) -> None:
         """Carry out each phrase in turn. "Stop" never waits: it freezes the arm at once."""
         waiting = self.waiting
-        running: asyncio.Task | None = None
 
         async def work() -> None:
-            nonlocal running
             while True:
-                text = await waiting.get()
-                running = asyncio.create_task(self.carry_out(text))
+                text, reading = await waiting.get()
+                self.running = asyncio.create_task(self.carry_out(text, reading))
                 with contextlib.suppress(asyncio.CancelledError):
-                    await running
-                running = None
+                    await self.running
+                self.running = None
 
         worker = asyncio.create_task(work())
         try:
             async for text in lines:
-                if "stop" in words(text):
-                    self.drop_waiting()
-                    self.stopped = True
-                    await self.holder.stop()
-                    if running and self.gpt_running:
-                        running.cancel()  # the hold lane's own moves end by themselves
-                    show("stopped. The arm holds still")
+                if "stop" in words(text):  # the one word that doesn't wait for GPT
+                    await self.freeze()
                     continue
-                if running:
+                if self.running:
                     show("queued until the arm finishes")
-                waiting.put_nowait(text)
-            while running or not waiting.empty():  # no more phrases: finish what was asked
+                reading = None
+                if self.for_gpt_agent(text) is None:
+                    reading = asyncio.create_task(self.read(text))
+                waiting.put_nowait((text, reading))
+            while self.running or not waiting.empty():  # no more phrases: finish what was asked
                 await asyncio.sleep(0.1)
         finally:
             worker.cancel()
-            if running:
+            if self.running:
                 await self.holder.stop()
-                running.cancel()
+                self.running.cancel()
 
 
 async def demo(options: argparse.Namespace, screen: Screen) -> int:
@@ -242,7 +327,8 @@ async def demo(options: argparse.Namespace, screen: Screen) -> int:
         if hand:
             show("the stand-in hand puts a part in the open jaws")
             await hand.give_part(bench.client, bench.arm_name)
-        print("\nSay: hold this | closer to me | further | lower | higher | put it down | stop")
+        print("\nSay it in your own words: hold it, let go, closer, further, lower, higher.")
+        print('GPT works out what you mean. "Stop" freezes the arm at once.')
         print(f'Start with "{WAKE_WORD}" to ask GPT. Keep fingers out of the jaws.')
         try:
             await app.listen(typed(screen) if options.typed else spoken(screen))

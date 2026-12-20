@@ -62,8 +62,8 @@ Say the commands, with the arm: `uv run python -m projectx.hold --voice`. With t
 | Spoken commands on the bench simulator | The arm gripped, stepped, stopped and put the part down from the recording. A "stop" said 0.6 s after "put it down" froze the arm part-way, still gripping |
 | The room alone, laptop microphone, 1:15 PM | No false phrase in 35 s. The room measured about 300 to 400 out of 32768, so a voice must pass about 1000 |
 | People talking next to the laptop, 8 minutes | 10 phrases of their talk became text. None was a command. So talk close to the microphone does get through |
-| A person speaking to the microphone | **Not tried yet.** Only a recording has gone to OpenAI |
-| Voice with the real arm | **Not tried yet** |
+| A person speaking to the laptop's microphone in the hall, 1:46 PM | Works. In 6 minutes it heard 57 phrases and wrote the commands down right. 40 of the 57 were talk that wasn't for the arm |
+| Voice with the real arm, 1:46 PM | Works: spoken commands gripped a real component and put it down |
 
 ## Limits
 

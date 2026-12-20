@@ -50,7 +50,11 @@ The code is ready as far as it can be without moving the real arm. Changed on 20
 - [x] **The limits.** A step that the arm can't reach is refused, so the fixed limits are only an outer fence.
 - [x] The simulator check still passes, typed and spoken, and through the app.
 - [x] **The first move ran on the real arm at 1:42 PM:** to the hold spot (300 mm out from rest) with open jaws, still for 10 s, then home. It sat 9.6 mm lower than asked.
-- [ ] **Run the flow by typing, on the real arm:** `./scripts/real_arm.sh uv run python -m projectx.hold --real-arm`. With a component between the jaws, type `hold this`, `lower`, `closer to me`, `stop`, `put it down`. Only when Raphael asks for it and is at the bench. Its first move goes from the rest pose to 300 mm out and 160 mm up.
+- [x] **The full spoken test ran on the real arm at 1:46 PM, through the app:** the arm gripped Raphael's component on "Hold it" and put it down on "Put it down". At 1:55 PM it ran again with GPT reading every phrase, in any wording.
+- [ ] Still untried on the real arm: "lower", "higher", "closer", "further" and a "stop" in the middle of a move.
+- [ ] The arm can't move left or right, tilt or turn. Raphael asked for "move the arm to the left" during the test. GPT says on the page that it can't.
+- [ ] **Ask Raphael about "release".** During the test he said "release a component onto my hand". Today every wish to let go lowers the board to the bench first, as he decided at 11:35 AM.
+- [ ] Typed, with no app:  `./scripts/real_arm.sh uv run python -m projectx.hold --real-arm`. With a component between the jaws, type `hold this`, `lower`, `closer to me`, `stop`, `put it down`. Only when Raphael asks for it and is at the bench. Its first move goes from the rest pose to 300 mm out and 160 mm up.
 - [ ] **Keep the bench clear under the hold spot.** The board comes down about 300 mm in front of the arm's base.
 - [ ] **Read the height back after each step.** RUA says "reached" even when the arm has sagged: it sagged 11 mm on one 50 mm move.
 - [ ] **Check the put-down.** `PUT_DOWN_HEIGHT_MM` is 60 mm above the bench, a simulator guess. A board held level may need another height.
@@ -65,10 +69,10 @@ Built on 20 Dec at 1:20 PM. `projectx/voice/README.md` has the contract, the mea
 - [x] `uv run python -m projectx.hold --voice` hands each phrase to `holder.command(text)`.
 - [x] "Stop" gets through while the arm moves, and drops the commands that were waiting.
 - [x] The `sounddevice` package reads the microphone. ffmpeg dropped an eighth of the sound.
-- [ ] **Try it with Raphael speaking:** `uv run python -m projectx.voice`, then say the commands. Only a recording has been tried. If words are missed, run it with `--cut-only` to see how loud the voice is against the room.
-- [ ] **Try it on the real arm, after section B:** `./scripts/real_arm.sh uv run python -m projectx.hold --voice --real-arm`.
+- [x] Tried with Raphael speaking in the hall at 1:46 PM: the commands came out right.
+- [x] Tried on the real arm, through the app, at 1:46 PM.
 - [ ] The text arrives 1.2 to 1.6 s after the word ends. If that is too slow for "stop", lower `END_SECONDS` in `projectx/voice/__init__.py`.
-- [ ] Decide whether a wake word is needed. The microphone hears the whole hall, and in the app anything that isn't a hold command goes to GPT.
+- [x] No wake word for the hold actions: GPT reads every phrase and answers "none" for talk that isn't for the arm. Free requests to GPT still need the word "arm" first.
 
 ### D. Two cameras
 
@@ -86,7 +90,8 @@ Built on 20 Dec at 1:17 PM by Raphael's other Claude session. `projectx/app/READ
 - [x] A phrase that isn't a hold command reaches GPT only if it starts with "arm" and the jaws are empty. Everything else is ignored, so talk in the hall moves nothing.
 - [x] A `Problem` becomes one GPT sentence on the engineer's page, http://127.0.0.1:8765/, with a camera picture.
 - [ ] **Run it on the simulator first:** `./scripts/sim.sh bench` in one terminal, then `CAMERA_OVERHEAD=sim_overview CAMERA_WRIST=sim_wrist VOICE_FILE=fixtures/voice-commands.m4a uv run python -m projectx.app`.
-- [ ] Run the full test, after section B: `./scripts/real_arm.sh uv run python -m projectx.app --real-arm`.
+- [x] The full test ran on the real arm at 1:46 PM and 1:55 PM: `./scripts/real_arm.sh uv run python -m projectx.app --real-arm`.
+- [x] Speech is general since 1:55 PM: GPT (`gpt-6.3-astra`, Raphael's choice) reads every phrase and picks one of the arm's actions. It takes about 4 s from the end of a sentence to the arm moving. `INTENT_MODEL=gpt-4.1-mini` was faster and more often right in a 13-phrase trial.
 
 ### F. After the full test
 
