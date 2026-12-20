@@ -6,14 +6,15 @@
     line = await check_now(None, screen, photos=[jpeg])    # a frame the app took itself
 
 The arm lifts the board over the hold spot, towards the top-down camera. In the whole frame
-the board is tiny (1280 px across about 900 mm of bench), so check_now() first crops the
-picture to where the held board shows and enlarges it, then GPT judges that zoom. The page
-shows the verdict in colour, GPT's sentence and the zoom it judged. It returns the same
-sentence for the terminal. Pass crop=False for a photo that is already close up.
+the board is tiny (1280 px across about 900 mm of bench), so check_now() also crops the
+picture to where the held board should show and enlarges it. GPT gets both, the zoom and the
+whole frame, so a crop that misses the board (the phone moved, or the board was lifted
+higher) can't hide it: GPT judges the board wherever it shows. The page shows the verdict in
+colour, the sentence and the whole frame. It returns the same sentence for the terminal.
+Pass crop=False for a photo that is already close up.
 
-The crop is set as fractions of the frame, so it stays right if the camera's resolution
-changes, but not if the phone moves: then measure ZOOM_CENTRE again on a frame with a board
-in the jaws.
+The crop is set as fractions of the frame, measured at 2:35 PM before the phone moved, so it
+is only a guess now. Measure ZOOM_CENTRE again on a frame with a board in the jaws.
 
 Bowen's local detector: with SOLDER_LOCAL=1 in the environment and SolderCheck installed
 (see projectx/inspection/README.md), check_now() hands 2 or 3 distinct whole frames to
@@ -52,9 +53,14 @@ WRONG_SIDE = (
     "The solder side isn't facing the camera: turn the board over and say \"I'm done\" again."
 )
 NOTE = (
-    "The engineer asked: check my joints. This is a close-up from the camera above the bench, "
-    "enlarged, of the small circuit board held in the robot's white jaws. Judge only the "
-    "board's solder joints, not the robot, the cables or the table."
+    "The engineer asked: check my joints. The photos come from the camera above the bench. "
+    "The first is an enlarged crop of where the board should be, and may miss it. The last is "
+    "the whole frame. Find the small circuit board held in the robot's white jaws in any of "
+    "them and judge only its solder joints, not the robot, the cables or the table."
+)
+NOTE_CLOSE = (
+    "The engineer asked: check my joints. Judge only the circuit board's solder joints, not "
+    "the robot, the cables or the table."
 )
 
 
@@ -140,9 +146,8 @@ async def check_now(
     local = await check_local(screen, photos, picture)
     if local:
         return local
-    if crop:
-        photos = [await zoom(jpeg) for jpeg in photos]
-    check = await check_joints(photos, note=NOTE)
+    shown = [await zoom(jpeg) for jpeg in photos] + photos if crop else photos
+    check = await check_joints(shown, note=NOTE if crop else NOTE_CLOSE)
     sentence = check.sentence
     if check.verdict == "unclear":
         said = sentence.lower()
