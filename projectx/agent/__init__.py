@@ -1,0 +1,383 @@
+"""The agent lane: GPT plans the steps and drives the arm through RUA's tools.
+
+Other lanes may call:
+
+    result = await run("put the flux on the tray")        one request, then the arm goes home
+
+    async with connect() as bench:                         several requests in one sitting
+        result = await bench.do("show me the board up close")
+
+Both return a Result(outcome, reason). They raise Problem when the run can't start,
+such as a missing key or a camera that isn't streaming.
+"""
+
+import asyncio
+import json
+import os
+from collections.abc import AsyncGenerator, Callable, Mapping, Sequence
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
+from urllib.parse import urlsplit
+
+from hebbian_rua import (
+    RobotToolCall,
+    RobotToolResult,
+    RobotTools,
+    RobotToolSpec,
+    RuaClient,
+    TaskOutcome,
+    agent_task,
+    filter_job_actions,
+)
+from hebbian_rua.client.contract.server_api import ArmMode
+from hebbian_rua.client.environment import load_environment
+from hebbian_rua.client.llm.openai import OpenAIRobotTools
+from hebbian_rua.client.llm.robot_tools import RequiredCameraUnavailable
+
+LOCAL_API = "http://127.0.0.1:8792"
+DEFAULT_MODEL = "gpt-6.3-astra"  # override with OPENAI_MODEL in .env
+MAX_TURNS = 30
+
+# Fixed spots on our bench, in mm in the arm's world frame. Fill this in once the
+# board, the tool holders and the tray are taped down on the day.
+BENCH_LAYOUT = "No fixed spots are measured yet. Find things with the cameras."
+
+INSTRUCTIONS = """\
+You control an SO-101 robot arm on an electronics workbench. You work for the \
+engineer at that bench, who asks for things in plain words. Carry out the request \
+with the robot tools, then call finish alone with the outcome and one or two plain \
+sentences for the engineer.
+
+Cameras: "{overhead}" shows the whole bench from above. It is flat, so it cannot \
+judge height. "{wrist}" is the close-up view. Frames are not synced with the arm, \
+so an image may be slightly behind the arm's pose.
+
+Motion: use Cartesian targets and gripper actions. Pose targets are in the server \
+world frame, in mm: +X is forward from the base, +Y is left when facing +X, and +Z \
+is up. Keep targets 150 to 400 mm from the base. The tool position is a fixed \
+point in the tool frame, not the fingertips. The arm only avoids itself and the \
+table. It does not know about objects on the bench, so approach things from above \
+and move slowly near them. preview_pose answers whether a pose is reachable \
+without moving.
+
+Outcomes: a job can end as completed, limited, stopped_short, tripped, timed_out \
+or faulted. Read every outcome. For a limited move, pose_limited.advice, when \
+present, describes the shortfall and a reachable alternative. A gripper that \
+stops short does not prove it holds anything, so confirm a grasp with a camera. \
+After each step, look again and check it worked. Retry at most twice, then finish \
+with outcome failed and say what went wrong. If the request is unsafe or outside \
+what this arm can do, do not move: finish with outcome failed and say why.
+
+Bench layout: {layout}
+
+Robot context: {context}"""
+
+FINISH = RobotToolSpec(
+    name="finish",
+    description="End the run and report how the request went. Call it alone.",
+    parameters_schema={
+        "type": "object",
+        "properties": {
+            "outcome": {"type": "string", "enum": ["succeeded", "failed", "unknown"]},
+            "reason": {
+                "type": "string",
+                "description": "One or two plain sentences for the engineer at the bench.",
+            },
+        },
+        "required": ["outcome", "reason"],
+        "additionalProperties": False,
+    },
+)
+
+
+class Problem(Exception):
+    """The run can't start or can't go on. The message says what to fix."""
+
+
+@dataclass(frozen=True)
+class Result:
+    outcome: str  # succeeded, failed, unknown or stopped
+    reason: str
+
+
+class BenchTools(RobotTools):
+    """RUA's robot tools plus finish."""
+
+    finished: Result | None = None
+
+    @property
+    def tools(self) -> list[RobotToolSpec]:
+        return [*super().tools, FINISH]
+
+    async def execute(
+        self,
+        calls: Sequence[RobotToolCall],
+        wrap=None,
+        *,
+        expected_revision: int | None = None,
+        expected_revisions: Mapping[str, int] | None = None,
+    ) -> list[RobotToolResult]:
+        if not any(call.name == "finish" for call in calls):
+            return await super().execute(
+                calls,
+                wrap,
+                expected_revision=expected_revision,
+                expected_revisions=expected_revisions,
+            )
+        arguments = calls[0].arguments if isinstance(calls[0].arguments, dict) else {}
+        outcome, reason = arguments.get("outcome"), arguments.get("reason")
+        if len(calls) != 1 or outcome not in ("succeeded", "failed", "unknown") or not reason:
+            text = "Call finish alone, with an outcome and a reason. Nothing in this batch ran."
+            return [RobotToolResult(call, text, is_error=True, data=text) for call in calls]
+        self.finished = Result(outcome, str(reason))
+        return [RobotToolResult(calls[0], str(reason), is_error=False, data={"finished": True})]
+
+
+def _must_stop(results: Sequence[RobotToolResult]) -> bool:
+    return any(
+        result.halt
+        or (result.interrupted and not result.needs_fresh_observation)
+        or result.motion_outcome_uncertain
+        for result in results
+    )
+
+
+def _needs_live_observation(call: RobotToolCall) -> bool:
+    if call.name == "preview_pose":
+        return False
+    return not (
+        call.name == "observe_robot"
+        and isinstance(call.arguments, dict)
+        and call.arguments.get("source") == "last_job_run"
+    )
+
+
+def _next_revisions(
+    previous: Mapping[str, int], results: Sequence[RobotToolResult]
+) -> Mapping[str, int] | None:
+    """The arm revisions the next turn can rely on, or None to look again first."""
+    if any(result.needs_fresh_observation for result in results):
+        return None
+    live = [result for result in results if _needs_live_observation(result.call)]
+    if not live:
+        return previous
+    if len(live) == 1 and live[0].call.name == "observe_robot":
+        return live[0].observed_revisions
+    return None
+
+
+def _one_line(text: str, limit: int = 220) -> str:
+    text = " ".join(str(text).split())
+    return text if len(text) <= limit else text[: limit - 3] + "..."
+
+
+def _describe(call: RobotToolCall) -> str:
+    arguments = call.arguments if isinstance(call.arguments, dict) else {}
+    purpose = arguments.get("purpose")
+    if purpose:
+        return f"{call.name}: {_one_line(purpose)}"
+    return f"{call.name} {_one_line(json.dumps(arguments))}"
+
+
+def _summarize(text: str) -> str:
+    """A job result as one short line for the screen. The model gets the full text."""
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return _one_line(text)
+    if not isinstance(data, dict) or "phase" not in data:
+        return _one_line(text)
+    parts = [str(data["phase"].get("state", "?"))]
+    for step in data.get("steps") or []:
+        for entry in step:
+            record = entry.get("record") or {}
+            line = f"{record.get('label', 'step')} {(record.get('completion') or {}).get('outcome', '?')}"
+            if record.get("goal_status"):
+                line += f" ({record['goal_status']})"
+            advice = (record.get("pose_limited") or {}).get("advice")
+            if advice:
+                line += ": " + advice.split(". ")[0]
+            parts.append(line)
+    return _one_line("; ".join(parts), 320)
+
+
+async def _drive(
+    robot: BenchTools, request: str, model: str, instructions: str, say: Callable[[str], None]
+) -> Result:
+    from openai import APIConnectionError, APIStatusError, AsyncOpenAI, AuthenticationError
+
+    adapter = OpenAIRobotTools(robot)
+    pending: list = [{"role": "user", "content": request}]
+    previous_response_id: str | None = None
+    revisions: Mapping[str, int] | None = None
+    async with AsyncOpenAI() as openai:
+        for _ in range(MAX_TURNS):
+            if revisions is None:
+                observation = await adapter.observe(wait_for_recovery=True)
+                pending.append(observation.message)
+                revisions = observation.revisions
+            try:
+                response = await openai.responses.create(
+                    model=model,
+                    instructions=instructions,
+                    tools=adapter.tools,
+                    input=pending,
+                    previous_response_id=previous_response_id,
+                    store=True,
+                )
+            except AuthenticationError:
+                raise Problem("OpenAI rejected OPENAI_API_KEY. Check the key in .env.")
+            except APIConnectionError as error:
+                raise Problem(f"could not reach OpenAI ({error}). Check the Wi-Fi.")
+            except APIStatusError as error:
+                raise Problem(
+                    f"OpenAI refused the request for model {model} "
+                    f"(HTTP {error.status_code}: {_one_line(error.message)})"
+                )
+            if response.status != "completed":
+                detail = response.incomplete_details or response.error
+                raise Problem(f"OpenAI did not finish its reply ({response.status}: {detail})")
+            if response.output_text.strip():
+                say(f"gpt: {_one_line(response.output_text, 400)}")
+            for call in adapter.tool_calls(response):
+                if call.name != "finish":
+                    say(f"step: {_describe(call)}")
+            turn = await adapter.execute(
+                response, expected_revisions=revisions, include_model_output=False
+            )
+            for result in turn.results:
+                if result.call.name != "finish":
+                    mark = "issue" if result.is_error else "ok"
+                    say(f"  {mark}: {_summarize(result.text)}")
+            previous_response_id = response.id
+            pending = list(turn.messages)
+            if robot.finished is not None:
+                return robot.finished
+            if _must_stop(turn.results):
+                return Result("stopped", "The arm stopped on a fault or an interruption.")
+            if not turn.results:
+                reason = response.output_text.strip() or "GPT stopped without reporting."
+                return Result("unknown", reason)
+            revisions = _next_revisions(revisions, turn.results)
+    return Result("failed", f"Gave up after {MAX_TURNS} turns.")
+
+
+class Bench:
+    """A connected, enabled arm. Get one from connect()."""
+
+    def __init__(self, client: RuaClient, arm_name: str, overhead: str, wrist: str, model: str):
+        self.client, self.arm_name, self.model = client, arm_name, model
+        self.overhead, self.wrist = overhead, wrist
+
+    async def do(self, request: str, *, say: Callable[[str], None] = print) -> Result:
+        """Let GPT carry out one request on the arm."""
+        async with agent_task(
+            self.client, request, report_error=lambda message: say(f"warning: {message}")
+        ) as task:
+            robot = task.robot_tools(
+                BenchTools(
+                    self.client, self.arm_name, required_cameras=[self.overhead, self.wrist]
+                ).map_tools(filter_job_actions(lambda action: action != "joints"))
+            )
+            instructions = INSTRUCTIONS.format(
+                overhead=self.overhead,
+                wrist=self.wrist,
+                layout=BENCH_LAYOUT,
+                context=json.dumps(await robot.context()),
+            )
+            try:
+                result = await _drive(robot, request, self.model, instructions, say)
+            except RequiredCameraUnavailable as error:
+                raise Problem(f"a camera stopped streaming ({error}). Nothing more was moved.")
+            if result.outcome in ("succeeded", "failed"):
+                task.outcome = TaskOutcome(result.outcome)
+            task.detail = result.reason
+            return result
+
+
+async def _park(arm, say: Callable[[str], None]) -> None:
+    """Send the arm home and power it off. Disconnecting alone leaves it powered."""
+    say("sending the arm home and powering it off")
+    detail = ""
+    for _ in range(10):
+        try:
+            result = await arm.disable()
+            if result.completed:
+                return
+            detail = str(getattr(result.record, "detail", result))
+            # After Ctrl+C a cancelled job can still hold the arm. Stop it, then try again.
+            await arm.stop()
+        except Exception as error:
+            detail = str(error)
+        await asyncio.sleep(0.5)
+    say(f"warning: THE ARM IS STILL POWERED ({_one_line(detail)}).")
+    say("warning: when it is clear, run: uv run rua connect && uv run rua disable")
+
+
+def is_real_arm(url: str) -> bool:
+    return urlsplit(url).hostname not in ("127.0.0.1", "localhost", "::1")
+
+
+@asynccontextmanager
+async def connect(
+    *, real_arm: bool = False, record: bool | None = None, say: Callable[[str], None] = print
+) -> AsyncGenerator[Bench]:
+    """Connect to the arm and enable it. On the way out, send it home and power it off.
+
+    RUA records the session unless record is False. Left as None, it records a real
+    arm and not the simulator, which can't record.
+    """
+    load_environment()
+    if not os.environ.get("OPENAI_API_KEY"):
+        raise Problem("OPENAI_API_KEY is not set. Put the team's key in .env.")
+    overhead, wrist = os.environ.get("CAMERA_OVERHEAD"), os.environ.get("CAMERA_WRIST")
+    if not overhead or not wrist:
+        raise Problem(
+            "CAMERA_OVERHEAD and CAMERA_WRIST must both be set in .env. "
+            "See the camera names with: uv run rua camera list"
+        )
+    url = os.environ.get("RUA_API_URL") or LOCAL_API
+    if is_real_arm(url) and not real_arm:
+        raise Problem(
+            f"{urlsplit(url).hostname} is a real arm. Someone must be watching it, with the "
+            "power cutoff in reach. Then run this again with --real-arm."
+        )
+    if record is None:
+        record = is_real_arm(url)
+    model = os.environ.get("OPENAI_MODEL") or DEFAULT_MODEL
+    try:
+        async with RuaClient(bearer_token=os.environ.get("RUA_API_TOKEN") or None) as client:
+            streaming = await client.camera_names()
+            missing = [name for name in (overhead, wrist) if name not in streaming]
+            if missing:
+                raise Problem(
+                    f"camera {' and '.join(missing)} is not streaming "
+                    f"(streaming now: {', '.join(streaming) or 'none'}). "
+                    "For a phone, run: uv run scripts/phone_camera.py NAME"
+                )
+            arm_name = await client.resolve_arm_name()
+            async with client.session(record=record):
+                arm = client.arm(arm_name)
+                if (await arm.state()).mode != ArmMode.holding:
+                    enabled = await arm.enable()
+                    if not enabled.completed:
+                        raise Problem(f"could not enable the arm: {enabled}")
+                say(f"connected to arm {arm_name} at {urlsplit(url).hostname}, using {model}")
+                try:
+                    yield Bench(client, arm_name, overhead, wrist, model)
+                finally:
+                    await _park(arm, say)
+    except ConnectionError as error:
+        raise Problem(f"lost the connection to the arm's server at {url} ({error})")
+
+
+async def run(
+    request: str,
+    *,
+    real_arm: bool = False,
+    record: bool | None = None,
+    say: Callable[[str], None] = print,
+) -> Result:
+    """Connect, carry out one request, send the arm home and disconnect."""
+    async with connect(real_arm=real_arm, record=record, say=say) as bench:
+        return await bench.do(request, say=say)
