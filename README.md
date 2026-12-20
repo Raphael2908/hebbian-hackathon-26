@@ -1,6 +1,44 @@
-# Project X
+# Grippy
 
-A voice-controlled SO-101 arm for hardware and electronics engineers at their bench. Built for the Physical AI Hackathon (Sun 20 Dec 2026, Singapore) with Hebbian's [RUA SDK](https://github.com/Hebbian-Robotics/rua) and OpenAI models.
+**A third hand for the electronics bench.** Grippy is an SO-101 robot arm that holds a small circuit board while the engineer solders it, and does what they say. Built for the Physical AI Hackathon (Sun 20 Dec 2026, Singapore) with Hebbian's [RUA SDK](https://github.com/Hebbian-Robotics/rua) and OpenAI models. It was called Project X until the afternoon of the event, which is why the Python package is `projectx`.
+
+## What it does
+
+The engineer keeps the iron and the solder. Grippy holds the component, and listens.
+
+| Say, in any words | Grippy |
+| --- | --- |
+| "Hold this" | Closes its jaws on the board the engineer puts there |
+| "Closer to me", "a touch lower", "up 10 cm", "left" | Moves the board as far as GPT judges was meant, in one move |
+| "Rotate it", "flip it over", "tilt it up" | Turns the board for a better angle on the joint |
+| "I'm done" | Lifts the board to the camera and checks the solder joints for gaps, bridges and too much solder. If the solder side faces away, it turns the board over and looks again |
+| "Let go" / "put it down" | Opens the jaws where they are / lowers the board to the bench first |
+| "Stop" | Freezes the arm at once, without waiting for GPT |
+| "Give me a fist bump" | Does. Also a high five, a wave, a nod and a little dance |
+
+If something goes wrong, GPT tells the engineer in one sentence on the engineer's page, which shows that the mic is on, what it heard, the bench camera and every joint check.
+
+## How it works
+
+1. **Hear.** The laptop's microphone sends each phrase to OpenAI's `gpt-transcribe`, hinted with the words used at a bench.
+2. **Decide.** GPT (`gpt-6.3-astra`) reads the phrase. A plain move becomes a direction and a distance in mm. Anything else becomes a short script written in one reply (`go`, `roll`, `tilt`, `swing`, `open`, `close`, `put_down`, `say`), planned from the top-down camera. Talk that isn't for the arm is ignored.
+3. **Move safely.** The `hold` lane asks RUA whether each pose is reachable before it moves, at 30 degrees a second, and keeps the jaws within 330 mm of the shoulder: at 450 mm the real arm lost its controller and fell, even though RUA called the pose reachable (see `TODO.md`, "Traps").
+4. **Check.** "I'm done" sends a zoomed frame of the held board to GPT, which looks for each kind of bad joint and gives a verdict: PASS, WARN, FAIL or UNCLEAR (`projectx/checks/`). With `SOLDER_LOCAL=1`, a local solder-defect detector does the check instead (`projectx/inspection/`, by Bowen, using [ParsaVictor's YOLO model](https://huggingface.co/ParsaVictor/pcb-solder-defect-detection-yolo26); its weights aren't in this repo).
+
+What we add on top of RUA is the bench: knowing what a good solder joint looks like, and how to hold a board for a person safely.
+
+## Try it
+
+```sh
+uv sync
+cp .env.example .env       # then add OPENAI_API_KEY
+./scripts/sim.sh bench     # a simulated arm with a part to hold (needs a RUA checkout at ../rua)
+CAMERA_OVERHEAD=sim_overview CAMERA_WRIST=sim_wrist uv run python -m projectx.app --typed --sim-part
+```
+
+On the real arm, with someone watching it: `./scripts/real_arm.sh uv run python -m projectx.app --real-arm`. Check solder joints in any photo, with no arm: `uv run python -m projectx.checks PHOTO.jpg`.
+
+The code is in lanes under `projectx/`: `voice`, `app` (the page and the loop), `hold` (every arm move), `checks` (the joint check), `camera`, `agent` and `inspection`. Each has a README. `TODO.md` records what was tried on the real arm, the team's decisions with their times, and the traps we fell into. `AGENTS.md` is how four people and their coding agents built this in parallel.
 
 ## Set up your laptop
 
@@ -91,7 +129,7 @@ These steps follow RUA's [cloud quickstart](https://github.com/Hebbian-Robotics/
    ```
 
    ```sh
-   uv run rua auth keys create --label "Project X" --scope control
+   uv run rua auth keys create --label "Grippy" --scope control
    ```
 
    The token is shown once. Treat it like a password. `rua auth token` also gives one, but it expires within the hour, and it prints JSON: the token is the `access_token` field. Don't use one for the demo.

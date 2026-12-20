@@ -20,7 +20,7 @@ PORT = 8765  # another free port is used when this one is taken
 KEEP = 20  # the newest warnings kept on the page
 
 PAGE = """<!doctype html>
-<html><head><meta charset="utf-8"><title>Project X</title>
+<html><head><meta charset="utf-8"><title>Grippy</title>
 <style>
   body { margin: 0; font: 20px/1.4 -apple-system, system-ui, sans-serif;
          background: #111; color: #eee; }

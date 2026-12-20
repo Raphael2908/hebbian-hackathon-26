@@ -1,11 +1,11 @@
 ---
 name: kt
-description: Knowledge transfer for Project X, our Physical AI Hackathon entry (20 Dec 2026), a voice-controlled SO-101 arm built on Hebbian's RUA SDK and OpenAI models. Gets the team's latest work, reads every doc in the repo (AGENTS.md, README.md, the 19 Dec handoff, each lane's README, fixtures) and recent commits, then acts on the rest of the user's message, reading the RUA skills or lane code only where the task needs them. Use at the start of a session or whenever an agent needs to catch up, e.g. "$kt" or "$kt add the joint check to the agent lane".
+description: Knowledge transfer for Grippy (first called Project X), our Physical AI Hackathon entry (20 Dec 2026), a voice-controlled SO-101 arm built on Hebbian's RUA SDK and OpenAI models. Gets the team's latest work, reads every doc in the repo (AGENTS.md, README.md, the 19 Dec handoff, each lane's README, fixtures) and recent commits, then acts on the rest of the user's message, reading the RUA skills or lane code only where the task needs them. Use at the start of a session or whenever an agent needs to catch up, e.g. "$kt" or "$kt add the joint check to the agent lane".
 ---
 
-# Catch up on Project X, then do the task
+# Catch up on Grippy, then do the task
 
-This skill loads what an agent needs to know about Project X, then carries out the rest of the user's message. The message is the task. The docs are the context it runs against.
+This skill loads what an agent needs to know about Grippy, then carries out the rest of the user's message. The message is the task. The docs are the context it runs against.
 
 Four people build this repo at once from four laptops, each with a coding agent. Most of the build happens on Sunday 20 Dec between 1:00 PM and the 3:30 PM code freeze, and everything is due at 5:00 PM. Speed matters more than polish, so read fast and keep answers short.
 

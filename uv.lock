@@ -110,6 +110,29 @@ wheels = [
 ]
 
 [[package]]
+name = "grippy"
+version = "0.1.0"
+source = { virtual = "." }
+dependencies = [
+    { name = "hebbian-rua", extra = ["openai"] },
+    { name = "sounddevice" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "ruff" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "hebbian-rua", extras = ["openai"], specifier = "==0.3.0" },
+    { name = "sounddevice", specifier = ">=0.5.6" },
+]
+
+[package.metadata.requires-dev]
+dev = [{ name = "ruff", specifier = ">=0.17.8" }]
+
+[[package]]
 name = "h11"
 version = "0.16.0"
 source = { registry = "https://pypi.org/simple" }
@@ -312,29 +335,6 @@ sdist = { url = "https://files.pythonhosted.org/packages/ce/34/4c10355ecd42186c1
 wheels = [
     { url = "https://files.pythonhosted.org/packages/df/7a/5fb1f2575720f2eede57a24fa0b30a44b12e38d3ca1ca1268a4df2b6475b/opentelemetry_api-1.46.2-py3-none-any.whl", hash = "sha256:fabde235081afc2c5a5203d5df75e15297720295c423a6258ac729b60d6ac15e", size = 66146, upload-time = "2026-12-17T10:10:55.957Z" },
 ]
-
-[[package]]
-name = "project-x"
-version = "0.1.0"
-source = { virtual = "." }
-dependencies = [
-    { name = "hebbian-rua", extra = ["openai"] },
-    { name = "sounddevice" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "ruff" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "hebbian-rua", extras = ["openai"], specifier = "==0.3.0" },
-    { name = "sounddevice", specifier = ">=0.5.6" },
-]
-
-[package.metadata.requires-dev]
-dev = [{ name = "ruff", specifier = ">=0.17.8" }]
 
 [[package]]
 name = "pycparser"

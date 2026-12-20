@@ -10,7 +10,7 @@ Bowen's local solder detector (`projectx/inspection/`, [Bowen's handoff](project
 
 The dev environment is set up, and the real arm answers through RUA Cloud. Five lanes exist: `agent`, `app`, `camera`, `hold` and `voice`. Four people work here at once from four laptops, each with their own coding agent, so read "Working in parallel" before you change anything.
 
-This repo is for "Project X", our team's entry to the Physical AI Hackathon on Sun 20 Dec 2026 (Lorong AI, Singapore). For the full background, read `context-19-dec-26.md`. The team's live brief is the source of truth and changes over time: https://claude.ai/artifact/GynFZNb39Gvq7VVaYhm3k2 (tabs "Brief" and "Judge stress test").
+This repo is for **Grippy**, our team's entry to the Physical AI Hackathon on Sun 20 Dec 2026 (Lorong AI, Singapore). It was called "Project X" until 3:15 PM that day, and the Python package keeps that first name: `projectx`. Older docs, such as `context-19-dec-26.md`, still say Project X. For the full background, read `context-19-dec-26.md`. The team's live brief is the source of truth and changes over time: https://claude.ai/artifact/GynFZNb39Gvq7VVaYhm3k2 (tabs "Brief" and "Judge stress test").
 
 ## Working in parallel
 
