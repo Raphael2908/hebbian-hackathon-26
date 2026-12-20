@@ -146,20 +146,10 @@ class Holder:
                 return "the jaws are already open"
             await self.put_down()
             return "put down. The jaws are open at the hold spot again"
-        done = 0
-        try:
-            for _ in range(max(1, times)):
-                if self.stopped:
-                    break
-                await self.step(action)
-                done += 1
-        except Problem:
-            if not done:
-                raise
+        moved = await self.step(action, times)
         forward, _, up = await self._where()
         return (
-            f"moved {done * STEP_MM} mm {action}. The jaws are {forward:.0f} mm out and "
-            f"{up:.0f} mm up"
+            f"moved {moved:.0f} mm {action}. The jaws are {forward:.0f} mm out and {up:.0f} mm up"
         )
 
     async def present(self) -> None:
@@ -257,29 +247,44 @@ class Holder:
         self.position = None  # read back afterwards, with the jaw angle the turn gave
         await self._job(f"{joint} {degrees:+.0f} degrees", [{"goal": {"joints_degrees": joints}}])
 
-    async def step(self, direction: str) -> None:
-        """Move the jaws one step: closer (to the engineer), further, lower or higher."""
+    async def step(self, direction: str, times: int = 1) -> float:
+        """Move the jaws closer (to the engineer), further, lower or higher, in one move.
+
+        `times` steps of 10 mm, cut short at the limits. Gives how far it went, in mm.
+        """
         forward, up = STEPS[direction]
         x, y, z = await self._where()
-        target = [x + forward * STEP_MM, y, z + up * STEP_MM]
         (low, high), value, what = (
-            (FORWARD_LIMITS_MM, target[0], "in front of its base")
+            (FORWARD_LIMITS_MM, x, "in front of its base")
             if forward
-            else (HEIGHT_LIMITS_MM, target[2], "above the bench")
+            else (HEIGHT_LIMITS_MM, z, "above the bench")
         )
+        sign = forward + up
+        wanted = value + sign * STEP_MM * max(1, times)
         # A step back towards the limits is always allowed, wherever a stop left the arm.
-        if (forward + up > 0 and value > high) or (forward + up < 0 and value < low):
+        reach = min(wanted, max(high, value)) if sign > 0 else max(wanted, min(low, value))
+        if abs(reach - value) < 1:
             raise Problem(
                 f"the arm won't go any {direction}. Its limits are {low} to {high} mm {what}"
             )
-        goal = {"position_mm": target, "orientation": self.orientation}
-        [answer] = await self._reach([goal])
-        if answer.get("within_tolerance"):
-            await self._move(f"move one step {direction}", target, checked=True)
-        else:
-            # Off the centre line the arm can't keep one jaw angle: it has five joints, so
-            # the jaws turn with it (20 Dec, 2:24 PM). Take the angle it can hold there.
-            await self.go(target, lifts=(0,))
+        # The whole way if the arm can, else half of it, else one step.
+        for far in dict.fromkeys([reach, value + (reach - value) / 2, value + sign * STEP_MM]):
+            target = [far, y, z] if forward else [x, y, far]
+            goal = {"position_mm": target, "orientation": self.orientation}
+            [answer] = await self._reach([goal])
+            try:
+                if answer.get("within_tolerance"):
+                    await self._move(f"move {direction}", target, checked=True)
+                else:
+                    # Off the centre line the arm can't keep one jaw angle: it has five
+                    # joints, so the jaws turn with it (20 Dec, 2:24 PM). Take the angle it
+                    # can hold there.
+                    await self.go(target, lifts=(0,))
+                return abs(far - value)
+            except Problem:
+                if self.stopped or abs(far - value) <= STEP_MM:
+                    raise
+        raise Problem(f"the arm can't move {direction} from here")
 
     async def put_down(self) -> None:
         """Lower the board to the bench, let go, and come back up with open jaws."""

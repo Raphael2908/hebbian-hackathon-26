@@ -136,7 +136,18 @@ class LaptopCamera:
         self.close()
 
     def start(self, timeout: float = 10.0) -> None:
-        """Open the camera and wait for its first good frames."""
+        """Open the camera and wait for its first good frames. Tries three times."""
+        for attempt in range(3):
+            try:
+                return self._start(timeout)
+            except CameraError:
+                # An iPhone camera refuses to open for a few seconds after its last use
+                # (20 Dec, 2:16 and 2:33 PM: "Selected pixel format is not supported").
+                if attempt == 2:
+                    raise
+                time.sleep(3)
+
+    def _start(self, timeout: float) -> None:
         self.close()
         self.name = find_device(self.match)
         command = [

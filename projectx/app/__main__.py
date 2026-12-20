@@ -83,8 +83,10 @@ none - the phrase is not an instruction to the arm
 
 The arm can move with or without a board in its jaws.
 
-Answer with one line and nothing else: the action, then N for a move. N is 1 unless they ask \
-for more, and 12 at most. If you are not sure the phrase is an instruction to the arm, answer \
+Answer with one line and nothing else: the action, then N for a move. N is the number of \
+10 mm steps: 3 when no amount is said, 1 for "a bit", "a little" or "slightly", 8 for "a \
+lot", "far" or "out of the way", and the length itself when one is said (5 cm is 5). 12 at \
+most. If you are not sure the phrase is an instruction to the arm, answer \
 none."""
 SAID = {
     "grip": "hold it",
