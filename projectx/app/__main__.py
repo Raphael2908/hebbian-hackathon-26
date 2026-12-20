@@ -2,6 +2,7 @@
 
 uv run python -m projectx.app                    listen to the mic and open the engineer's page
 uv run python -m projectx.app --typed            type in the terminal in place of speaking
+uv run python -m projectx.app --sim-part         the bench simulator's hand gives the arm a part
 uv run python -m projectx.app "show me the board"    one request to GPT, then quit
 ./scripts/real_arm.sh uv run python -m projectx.app --real-arm    the real arm. Someone must watch it
 
@@ -111,10 +112,12 @@ async def spoken(screen: Screen) -> AsyncIterator[str]:
 
 
 class App:
-    def __init__(self, screen: Screen, bench: Bench, holder: Holder, spoken: bool):
+    def __init__(self, screen: Screen, bench: Bench, holder: Holder, spoken: bool, hand=None):
         self.screen, self.bench, self.holder, self.spoken = screen, bench, holder, spoken
+        self.hand = hand  # the bench simulator's stand-in hand, with --sim-part
         self.stopped = False  # "stop" was said during the current command
         self.gpt_running = False
+        self.waiting: asyncio.Queue[str] = asyncio.Queue()  # phrases said while the arm moves
 
     async def picture(self) -> bytes | None:
         """A frame from the bench camera: on this laptop, or in RUA (the simulator's overview)."""
@@ -156,7 +159,10 @@ class App:
         if to_gpt:
             text = " ".join(said[said.index(WAKE_WORD) + 1 :])
         try:
+            gripping = self.holder.gripping
             line = await self.holder.command(text)
+            if self.hand and self.holder.gripping and not gripping:
+                self.hand.let_go()  # the jaws have it: the stand-in hand lets go
             if line is not None:
                 show(line)
             elif self.spoken and not to_gpt:
@@ -169,14 +175,19 @@ class App:
             elif text:
                 await self.ask_gpt(text)
         except Problem as problem:
+            self.drop_waiting()  # don't carry on blindly after a command that failed
             if self.stopped:
                 show(f"stopped: {problem}")
             else:
                 await self.warn(await explain(text, str(problem)))
 
+    def drop_waiting(self) -> None:
+        while not self.waiting.empty():
+            self.waiting.get_nowait()
+
     async def listen(self, lines: AsyncIterator[str]) -> None:
         """Carry out each phrase in turn. "Stop" never waits: it freezes the arm at once."""
-        waiting: asyncio.Queue[str] = asyncio.Queue()
+        waiting = self.waiting
         running: asyncio.Task | None = None
 
         async def work() -> None:
@@ -192,8 +203,7 @@ class App:
         try:
             async for text in lines:
                 if "stop" in words(text):
-                    while not waiting.empty():
-                        waiting.get_nowait()
+                    self.drop_waiting()
                     self.stopped = True
                     await self.holder.stop()
                     if running and self.gpt_running:
@@ -203,6 +213,8 @@ class App:
                 if running:
                     show("queued until the arm finishes")
                 waiting.put_nowait(text)
+            while running or not waiting.empty():  # no more phrases: finish what was asked
+                await asyncio.sleep(0.1)
         finally:
             worker.cancel()
             if running:
@@ -213,19 +225,31 @@ class App:
 async def demo(options: argparse.Namespace, screen: Screen) -> int:
     record = False if options.no_record else None
     async with connect(real_arm=options.real_arm, record=record, say=show) as bench:
-        app = App(screen, bench, Holder(bench.client, bench.arm_name), spoken=not options.typed)
-        watcher = asyncio.create_task(app.watch())
+        hand = None
+        if options.sim_part:
+            from projectx.hold import bench_sim
+
+            bench_sim.part()  # stops here when the bench simulator isn't running
+            hand = bench_sim
+        holder = Holder(bench.client, bench.arm_name)
+        app = App(screen, bench, holder, spoken=not options.typed, hand=hand)
         if options.request:
             await app.ask_gpt(" ".join(options.request))
             return 0
+        watcher = asyncio.create_task(app.watch())
         show("moving to the hold spot with open jaws")
         await app.holder.present()
+        if hand:
+            show("the stand-in hand puts a part in the open jaws")
+            await hand.give_part(bench.client, bench.arm_name)
         print("\nSay: hold this | closer to me | further | lower | higher | put it down | stop")
         print(f'Start with "{WAKE_WORD}" to ask GPT. Keep fingers out of the jaws.')
         try:
             await app.listen(typed(screen) if options.typed else spoken(screen))
         finally:
             watcher.cancel()
+            if hand:
+                hand.reset()
             if app.holder.gripping:
                 show("the jaws still grip. Take the board: the arm is going home.")
         return 0
@@ -255,6 +279,11 @@ def main() -> int:
     parser.add_argument("request", nargs="*", help="one request to GPT, then quit")
     parser.add_argument("--typed", action="store_true", help="type in place of speaking")
     parser.add_argument("--no-browser", action="store_true", help="don't open the page")
+    parser.add_argument(
+        "--sim-part",
+        action="store_true",
+        help="let the bench simulator (./scripts/sim.sh bench) hand the arm a part",
+    )
     parser.add_argument(
         "--real-arm",
         action="store_true",

@@ -23,7 +23,7 @@ Nothing to install: it is Python's own web server. Put the browser window where 
 | "arm, ..." such as "arm, show me the board" | GPT through the `agent` lane, only while the jaws are empty |
 | anything else | Ignored, so talk in the hall moves nothing |
 
-When the jaws hold a board, GPT gets nothing: the page says to put the board down first. A failed GPT run shows GPT's own reason. A `Problem` from the arm, a camera or the mic goes through GPT first, and if GPT can't be reached the plain reason shows.
+After a command fails, the phrases queued behind it are dropped. When the phrases end (a `VOICE_FILE` recording runs out), the app finishes what was asked before it quits. When the jaws hold a board, GPT gets nothing: the page says to put the board down first. A failed GPT run shows GPT's own reason. A `Problem` from the arm, a camera or the mic goes through GPT first, and if GPT can't be reached the plain reason shows.
 
 ## What other lanes may call
 
@@ -35,6 +35,7 @@ Nothing. This lane only calls the others.
 uv run python -m projectx.app                      # listen to the mic, open the page
 uv run python -m projectx.app --typed              # type in the terminal in place of speaking
 VOICE_FILE=fixtures/voice-commands.m4a uv run python -m projectx.app   # a recording plays the engineer
+uv run python -m projectx.app --sim-part           # the bench simulator's hand gives the arm a part to grip
 uv run python -m projectx.app "show me the board"  # one request to GPT, then quit
 ./scripts/real_arm.sh uv run python -m projectx.app --real-arm   # the full test. Someone must watch the arm
 ```
@@ -47,5 +48,4 @@ The arm goes home and powers off when the app quits, including on Ctrl+C.
 
 - Decide with the team whether "arm" is the right wake word for GPT, or whether GPT should get nothing from the mic at all.
 - "Check for me" isn't a hold command yet, so it goes nowhere while the board is held.
-- Run on the simulator at 1:25 PM with `fixtures/voice-commands.m4a`: every phrase was heard, "hold this" closed on nothing and GPT's warning showed with a picture, and "stop" ended a move. Not yet run on the real arm.
-- A failed "hold this" doesn't drop the phrases queued after it, so the arm still steps with empty jaws.
+- Run on the simulator at 1:25 PM with `fixtures/voice-commands.m4a`: every phrase was heard, "hold this" closed on nothing and GPT's warning showed with a picture, and "stop" ended a move. At 1:28 PM with `--sim-part`, the arm gripped the part, stepped down twice and closer, held still on "stop" and put the part on the bench. Not yet run on the real arm.
