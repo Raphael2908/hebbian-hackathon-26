@@ -185,7 +185,7 @@ Build `8417d84`, the code as frozen. 188 phrases heard in a loud room, most of t
 - **GPT scripts:** 22 written and run, among them "fully extend" (stopped at 360 mm out, its limit), "20 degrees to the left" (a swing of -20) and "set up the cup like a basketball hoop" (a move and a 45-degree tilt).
 - **"Stop"** froze the arm five times.
 - **One grip closed on nothing** ("hold this cup" with no cup between the jaws): the jaws opened again and the page said so.
-- **The room's announcements were heard as phrases.** GPT read all of them as not for the arm, but each one waited 2.5 to 3 s in the queue ahead of the engineer's next request.
+- **The room's announcements were heard as phrases.** GPT read them as not for the arm, at one GPT reading of 2.5 to 3 s each. Whether they slowed the engineer's own requests wasn't measured.
 
 ## What other lanes may call
 
