@@ -533,6 +533,12 @@ async def connect(
         async def cameras_are_streaming(client: RuaClient) -> None:
             streaming = await client.camera_names()
             missing = [name for name in in_rua if name not in streaming]
+            if missing == [wrist] and laptop:
+                # The app works from the top-down camera on this laptop. The gripper camera
+                # went down with the arm's Raspberry Pi on 20 Dec at 3:02 PM: don't let that
+                # stop a run. Only "arm, ..." (GPT turn by turn) looks through it.
+                say(f"gripper camera {wrist} is not streaming: carrying on without it")
+                return
             if missing:
                 raise Problem(
                     f"camera {' and '.join(missing)} is not streaming "
