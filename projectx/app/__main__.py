@@ -132,7 +132,8 @@ asked for something in plain words. Reply with the script only, one line each. I
 written, and you do not get another look, so decide now.
 
 The lines you may write:
-open()          open the jaws
+open()          open the jaws where they are. What they hold is let go, into the engineer's \
+hand
 close()         close the jaws on what is between them
 go(x, y, z)     move the jaws to that point, in mm
 put_down()      lower what the jaws hold to the bench, let go, and go back to the hold spot
@@ -156,9 +157,15 @@ best when it lies along that line. If it lies across, still try, at its thinnest
 the engineer already holds the thing between the jaws ("hold the screwdriver"), write only \
 close(). The engineer's hands are often in the picture. That is normal: carry on. To move \
 out of the way or go somewhere, one go() is enough. To turn what the jaws hold, or show \
-another side of it, use roll(), tilt() or swing(). Never write open() while the jaws hold something: write \
-put_down(). If the thing is not in the picture, or these lines can't do what was asked, write \
-only say("...") with the reason. Eight lines at most."""
+another side of it, use roll(), tilt() or swing(). When the engineer wants what the jaws hold (give it to me, pass it, hand it over), go() \
+towards them if they ask for that, then open(). To set it down on the bench, write \
+put_down() alone: it lowers first and opens the jaws itself. When the jaws hold something and the engineer names a thing, take it \
+that the jaws hold that thing, unless the picture clearly shows it lying on the bench.
+
+Do what is asked. The engineer is watching, the arm is slow, and "stop" freezes it, so a \
+plain request to move, turn, hold, pass or let go is safe: write the lines for it. Write \
+only say("...") when the thing asked for is not in the picture, or when these lines truly \
+cannot do it. Eight lines at most."""
 # GPT measures from the jaws in each picture, so the phone may move between runs. A fixed
 # pixel-to-mm formula found the marker at 2:23 PM and missed by 60 mm at 2:35 PM, after the
 # phone's stand had been nudged.
@@ -350,11 +357,11 @@ class App:
                 show(f"at x {went[0]:.0f}, y {went[1]:.0f}, z {went[2]:.0f}")
             elif name in ("roll", "tilt", "swing") and len(values) == 1:
                 await holder.turn(name, float(values[0]))
-            elif name == "open" or name == "put_down":
-                if holder.gripping:  # never let go in the air
+            elif name == "open":  # Raphael, 2:27 PM: the jaws may let go where they are
+                await holder.open_jaws()
+            elif name == "put_down":
+                if holder.gripping:
                     await holder.put_down()
-                elif name == "open":
-                    await holder.open_jaws()
             elif name == "close":
                 if not await holder.grip():
                     await holder.open_jaws()
