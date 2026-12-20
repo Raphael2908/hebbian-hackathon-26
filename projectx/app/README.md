@@ -163,6 +163,18 @@ Still true: at 1280 x 720 from above, a solder joint is a few pixels wide, so ex
 - **4:15 PM, real arm:** the page shows the grid. Not yet seen: GPT placing the jaws over a thing by the grid.
 - **"Reset":** "reset", "reset the arm", "go home" or "home position" now takes the arm straight back to the hold spot with no GPT call. It keeps what it holds. Before this GPT wrote `go(200, 0, 150)`, which isn't where the arm starts. On the simulator at 4:17 PM it took 1 s, with a part and without. Not yet run on the real arm.
 
+### The last real-arm test, 4:15 to 4:20 PM, and what it showed
+
+About 20 spoken requests with a component in the jaws, the grid on. No fault, no drop-out, and "stop" froze the arm mid-move both times it was said.
+
+- **A pause in the middle of a sentence makes two commands.** "Rotate the component." then "180 degrees." came as two phrases, and the arm rolled 90 and then 180 degrees, 270 in all. "Rotate the arm." then "90 degrees." gave a swing of 30 and a roll of 90. It happened three times in five minutes. The `voice` lane ends a phrase after a pause of 0.4 s. `VOICE_END_SECONDS=0.7` in `.env` makes the pause longer: each command then answers 0.3 s later. Not yet tried with speech. Until then, say the command in one breath.
+- **The team's own wording missed the list of known phrases**, so "Bring the component towards me" and "Bring it up" each waited 2.5 to 3.0 s for GPT. Those wordings are in the list now.
+- **"Reset" went to x 200, y 0, z 150**, not to the hold spot. Fixed above. The fix has run on the simulator only.
+- **"Tilt the component 180 degrees"** gave a tilt of 45, the most a script may tilt. To turn a board over, say "rotate", which rolls it.
+- **"Okay, hold on"** was read as stop. The arm was still, so nothing happened, but said during a move it will freeze the arm.
+- **GPT's waits:** a reading took 2.5 to 3.5 s. A script was ready 0.8 to 2.1 s after its reading when it was drafted early, and 3.5 to 4.7 s after when the phrase had waited in the queue.
+- **Not checked:** whether the two drops, "into the hole" at x 335, y 145 and "into the cup" at x 330, y 130, landed. Both opened the jaws 150 mm up. The camera gave a black picture when read at 4:21 PM, after the test, so the phone must be looked at before the next run.
+
 ## What other lanes may call
 
 Nothing. This lane only calls the others.

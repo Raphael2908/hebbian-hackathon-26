@@ -147,7 +147,9 @@ class Cutter:
         self._levels.append(self.level)
         self._quiet = 0 if loud else self._quiet + 1
         too_long = len(self._phrase) * FRAME_SECONDS >= LONGEST_SECONDS
-        if self._quiet * FRAME_SECONDS < END_SECONDS and not too_long:
+        # VOICE_END_SECONDS in .env makes the pause longer, for a speaker who stops mid-sentence
+        pause = float(os.environ.get("VOICE_END_SECONDS") or END_SECONDS)
+        if self._quiet * FRAME_SECONDS < pause and not too_long:
             return None
         if too_long:  # no pause in all that time: the room itself got louder
             self._recent.extend(self._levels)

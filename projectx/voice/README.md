@@ -78,3 +78,5 @@ Say the commands, with the arm: `uv run python -m projectx.hold --voice`. With t
 
 - Try it with a person speaking in the hall, and tune `LOUDER` and `END_SECONDS` in `__init__.py` if phrases are missed or split.
 - A wake word, if background talk sets the arm off.
+
+`VOICE_END_SECONDS` in `.env` sets how long a pause ends a phrase. It is 0.4 s when not set. On 20 Dec at 4:19 PM that split "Rotate the component. 180 degrees." into two commands: 0.7 gives a speaker time to pause mid-sentence, and each command answers 0.3 s later.
