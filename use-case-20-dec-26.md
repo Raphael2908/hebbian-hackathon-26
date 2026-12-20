@@ -1,6 +1,6 @@
 # The use case: the arm is the engineer's third hand
 
-Written on 20 Dec at 11:45 AM. This is the demo we are going for.
+Written on 20 Dec at 11:45 AM. Raphael's decisions, the bad joints and the wow factor were added at 12:05 PM. This is the demo we are going for.
 
 **Where it comes from.** The team filmed a 47-second walkthrough at the event at 11:25 AM. One teammate played the engineer and another played the arm with one hand. A marker stood in for the soldering iron, a pen for the solder and scissors for the cutters. The video isn't in the repo, because it shows people. Raphael confirmed the spoken commands. Which person says each line was matched from what the hands were doing, not from the voices.
 
@@ -33,11 +33,11 @@ A 4 by 4 push-button keypad on a green board with a row of header pins along one
 | The engineer says | What the arm does |
 | --- | --- |
 | "Hold this", "Hold it" | Closes the jaws on the board |
-| "Release" | Opens the jaws |
-| "Closer to me" | Moves the board one step towards the engineer |
-| "Lower" | Moves the board one step down. Said again, it moves another step |
+| "Release", "Put it down" | Lowers the board to the bench, then opens the jaws. It never lets go in the air |
+| "Closer to me" | Moves the board 10 mm towards the engineer |
+| "Lower" | Moves the board 10 mm down. Said again, it moves another 10 mm |
+| "Stop" | Freezes at once and keeps its grip |
 | "Check for me", "Is it OK?" | Shows both sides of the board to the camera, checks the joints and says the answer |
-| "Put it down" | Lowers the board to the bench and lets go |
 
 The video has only "closer" and "lower". "Further" and "higher" are the obvious pair to each, but nobody said them.
 
@@ -54,12 +54,46 @@ The video has only "closer" and "lower". "Further" and "higher" are the obvious 
 
 The fixed commands should go straight to an arm move, with no GPT in between. That is Raphael's agent's suggestion, not a team decision yet.
 
+## Decided
+
+Raphael settled these on 20 Dec at about 12:00 PM.
+
+1. **The arm holds the component, not the iron or the solder.** The engineer picks up their own iron and solder. "Soldering iron" in the video is not a command for the arm.
+2. **The arm lets go only over the bench.** In the video "release" dropped the board. So "release" and "put it down" do the same thing: lower the board to the bench, then open the jaws.
+3. **A step is 10 mm, and the arm has limits** it won't step past.
+4. **The stop word is "stop".**
+5. **When something goes wrong, GPT replies to the engineer on the app's screen.** The arm doesn't speak.
+
+## What a bad joint looks like
+
+From a second video, filmed at 11:37 AM, in which a teammate explains bad soldering with a bare prototyping board and one component. The `checks` lane looks for these:
+
+| Fault | What you see | How firm |
+| --- | --- | --- |
+| Gap | A gap between the lead (the wire or the component's leg) and the pad. The lead may still be held in place | Always bad |
+| Bridge | Solder that crosses onto a neighbouring pad | Always bad |
+| Too much solder | A big ball of solder on the joint | Depends. Some joints need more solder. It comes down to the engineer's judgement and the company's standard |
+
+Treating "too much solder" as a warning and the other two as failures is Raphael's agent's suggestion, not a team decision.
+
+The video has no soldered joints in it, only the explanation. The `checks` lane still needs photos of real good and bad joints, saved in `fixtures/`.
+
+## The wow factor: tidy the workstation
+
+Raphael, 20 Dec: "A wow factor we want to add too is to reorg the work station." Nothing more is decided, and nothing is built.
+
+What we know that shapes it:
+
+- **It comes after the soldering.** The arm has one gripper, so it can't tidy while it holds the board.
+- **Keep it to 2 or 3 known items, each with a fixed home on the bench.** RUA doesn't know what is on the bench, and the overhead camera can't judge height. `AGENTS.md` rules out finding any item on a messy desk.
+- **Not the iron.** A hot iron doesn't belong in printed plastic jaws.
+- **This is a job for the `agent` lane:** GPT looks through the cameras and plans the moves. A few seconds for each move is fine here.
+- **In the simulator, picking a part up off the bench failed** in the one try, because the point RUA steers isn't midway between the jaws. See `projectx/hold/README.md`.
+
+Still to decide: which items, where each one lives, and what the engineer says to start it.
+
 ## Open questions
 
-1. **"Soldering iron."** In the video the person playing the arm passes the iron with their other hand. We have one arm, and it is holding the board. Either the engineer picks up their own iron, or the arm fetches it before it takes the board. A hot iron in printed plastic jaws is a bad idea, and `AGENTS.md` lists handing items to a person as out of scope.
-2. **"Release" dropped the board.** Should the arm let go only when the engineer has hold of the board, or only over the bench, as in "put it down"?
-3. **How big is a step?** 10 mm for each "lower" or "closer" is a starting guess. The arm also needs limits, so that it never pushes the board into the bench or the engineer.
-4. **A stop word.** One word that freezes the arm at once, in case it mishears.
-5. **Which way is "me"?** Simplest is a fixed seat: the engineer always sits in the same place, so "closer to me" is always the same direction.
-6. **How the answer is spoken.** An OpenAI speech model, or text on the screen.
-7. **Heat and wobble.** Not answered by the simulator. See `projectx/hold/README.md`.
+1. **Which way is "me"?** The code assumes a fixed seat: the engineer sits in front of the arm and faces it, so "closer to me" is away from the arm's base. Nobody has confirmed that.
+2. **What the screen shows when all is well.** Decision 5 covers errors only.
+3. **Heat and wobble.** Not answered by the simulator. See `projectx/hold/README.md`.
