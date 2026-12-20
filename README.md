@@ -67,7 +67,7 @@ Two things follow from the Pi being the arm's computer:
 
 These steps follow RUA's [cloud quickstart](https://github.com/Hebbian-Robotics/rua/blob/v0.3.0/docs/cloud-quickstart.md). We couldn't test them before the event, because they need an account from the organisers.
 
-**Where we are (20 Dec, 10:55 AM): stuck at step 1.** Raphael's account signs in on the dashboard, but the page says "You're not on the beta list yet", and its "Check again" button gives the same answer. So nobody has reached step 2, and `uv run rua auth status` still says to run `rua auth login`. To move on, a Hebbian organiser has to approve the email Raphael signed in with (the NUS one) and assign the arm to our workspace. Or we sign in with the email the team registered under, if that was a different one. Until then, build against the simulator.
+**Where we are (20 Dec, 11:35 AM): connected.** The organisers approved Raphael's email. The dashboard shows our workspace, Goon Squad, and `uv run rua arms robots` lists one robot, `host4-robot5`, with one arm and one camera, `host4_arm5_wrist` (on the gripper). There is no overhead camera on the arm: ours is the USB camera on the laptop. `uv run scripts/check_env.py` passed the arm checks through the CLI and the SDK.
 
 1. Open <https://app.hebbianrobotics.com>, sign in with the email the organisers have for you and accept the workspace invite. If it says "You're not on the beta list yet", that email isn't approved: ask the organisers to approve it.
 
@@ -94,7 +94,7 @@ These steps follow RUA's [cloud quickstart](https://github.com/Hebbian-Robotics/
    uv run rua auth keys create --label "Project X" --scope control
    ```
 
-   The token is shown once. Treat it like a password. A token from `rua auth token` also works, but it expires, so don't use one for the demo.
+   The token is shown once. Treat it like a password. `rua auth token` also gives one, but it expires within the hour, and it prints JSON: the token is the `access_token` field. Don't use one for the demo.
 
 4. Run `uv run scripts/check_env.py`.
 
