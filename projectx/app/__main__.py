@@ -60,8 +60,10 @@ else.
 The arm is a third hand. It can only do these things:
 grip - close the jaws on the board the engineer holds between them (hold, grab, take, clamp, \
 close the gripper)
-put_down - lower the board to the bench and open the jaws. Use it for any wish to let go, \
-release, drop, open or set down
+release - open the jaws right where they are, because the engineer has hold of the thing \
+(let go, release, open, drop it, I've got it, give it to me)
+put_down - lower the thing to the bench and then open the jaws (put it down, set it down, \
+on the table)
 closer N - move the board N steps of 10 mm towards the engineer
 further N - move it N steps away from the engineer
 left N - move it N steps to the engineer's left
@@ -85,6 +87,7 @@ none."""
 SAID = {
     "grip": "hold it",
     "put_down": "put it down",
+    "release": "let go",
     "none": "not for the arm",
     "unable": "the arm can't do that",
     "task": "GPT works it out",
@@ -94,7 +97,7 @@ SET_DOWN = (
     "Set down what the jaws hold: lower it straight down until it rests on the bench, open the "
     "jaws fully, then lift the open jaws 80 mm. Never let it fall from the air."
 )
-CAN_DO = "The arm can hold the board, put it down, and move it closer, further, lower or higher."
+CAN_DO = "The arm can hold a thing, let go, put it down, and move it in 10 mm steps."
 
 
 async def intent(text: str, gripping: bool, images=()) -> tuple[str, int] | None:

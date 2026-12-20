@@ -45,7 +45,7 @@ PUT_DOWN_STAGE_MM = 25  # the board goes down in stages, so it travels straight 
 # towards the base, and their left is the arm's left, +y.
 STEPS = {"closer": (-1, 0), "further": (1, 0), "lower": (0, -1), "higher": (0, 1)}
 SIDEWAYS = {"left": 1, "right": -1}
-ACTIONS = ("grip", "put_down", *STEPS, *SIDEWAYS)  # what act() can do
+ACTIONS = ("grip", "release", "put_down", *STEPS, *SIDEWAYS)  # what act() can do
 # Where go() may send the jaws, in mm: forward of the base, to its left, above the bench.
 REACH_LIMITS_MM = ((120, 360), (-220, 220), (10, 220))
 # The few phrases the arm knows with no GPT: for typing, and for when GPT can't be reached.
@@ -54,7 +54,8 @@ PHRASES = {
     "hold this": "grip",
     "hold it": "grip",
     "hold": "grip",
-    "release": "put_down",
+    "release": "release",
+    "let go": "release",
     "put it down": "put_down",
     "put down": "put_down",
     "closer to me": "closer",
@@ -135,6 +136,9 @@ class Holder:
                 await self.open_jaws()
                 raise Problem("the jaws closed on nothing, so they opened again")
             return "holding it"
+        if action == "release":  # Raphael, 20 Dec 2:27 PM: the engineer has hold of it
+            await self.open_jaws()
+            return "let go. The jaws are open"
         if action == "put_down":
             if not self.gripping:
                 return "the jaws are already open"
