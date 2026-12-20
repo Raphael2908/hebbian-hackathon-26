@@ -28,6 +28,7 @@ from collections.abc import AsyncIterator
 from hebbian_rua.client.environment import load_environment
 
 from projectx.agent import DEFAULT_MODEL, Bench, Problem, connect
+from projectx.app import easter
 from projectx.app.joint_check import check_now
 from projectx.app.screen import Screen
 from projectx.app.views import HOW_TO_LOOK, Views
@@ -262,6 +263,9 @@ class App:
     async def carry_out(self, text: str, reading: asyncio.Task | None = None) -> None:
         self.stopped = False
         try:
+            if easter.heard(text):
+                show(await easter.wiggle(self.holder, say=show))
+                return
             request = self.for_gpt_agent(text)
             gripping = self.holder.gripping
             if request is not None:
@@ -338,7 +342,7 @@ class App:
                 if self.running:
                     show("queued until the arm finishes")
                 reading = None
-                if self.for_gpt_agent(text) is None:
+                if self.for_gpt_agent(text) is None and not easter.heard(text):
                     reading = asyncio.create_task(self.read(text))
                 waiting.put_nowait((text, reading))
             while self.running or not waiting.empty():  # no more phrases: finish what was asked
