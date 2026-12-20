@@ -38,6 +38,15 @@ KEYWORDS = [  # the words we expect. They are hints to the model, not rules
     "check for me",
     "put it down",
     "stop",
+    "let go",
+    "my hand",  # the model wrote "my head" twice on 20 Dec
+    "to the left",
+    "to the right",
+    "rotate it",
+    "I'm done",
+    "screwdriver",
+    "marker",
+    "component",
 ]
 RATE = 16000  # samples a second, one channel, 16 bits each
 FRAME_SECONDS = 0.03

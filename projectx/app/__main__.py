@@ -162,7 +162,8 @@ towards them if they ask for that, then open(). To set it down on the bench, wri
 put_down() alone: it lowers first and opens the jaws itself. When the jaws hold something and the engineer names a thing, take it \
 that the jaws hold that thing, unless the picture clearly shows it lying on the bench.
 
-Do what is asked. The engineer is watching, the arm is slow, and "stop" freezes it, so a \
+The speech model mishears in the noisy hall: "head" is nearly always "hand", so "where \
+my head is" means the engineer's hand in the picture. Do what is asked. The engineer is watching, the arm is slow, and "stop" freezes it, so a \
 plain request to move, turn, hold, pass or let go is safe: write the lines for it. Write \
 only say("...") when the thing asked for is not in the picture, or when these lines truly \
 cannot do it. Eight lines at most."""
