@@ -60,6 +60,18 @@ def egg(text: str) -> bool:
     return easter.heard(text) or bool(JERKS & set(said) and {"little", "jarvis", "it"} & set(said))
 
 
+def gesture(text: str) -> str | None:
+    """A gesture the arm does at once, with no wait for GPT: "fist bump" or "high five"."""
+    said = set(words(text))
+    if "stop" in said:
+        return None
+    if "fist" in said and said & {"bump", "bumps", "bum", "pump", "bomb"}:
+        return "fist bump"
+    if {"high", "five"} <= said:
+        return "high five"
+    return None
+
+
 def words(text: str) -> list[str]:
     return re.sub(r"[^a-z]+", " ", text.lower()).split()
 
@@ -486,6 +498,20 @@ class App:
             if egg(text):
                 show(await easter.wiggle(self.holder, say=show))
                 return
+            if gesture(text):  # Raphael, 3:30 PM: faster. No GPT, and one move
+                fist = gesture(text) == "fist bump"
+                line = "Fist my bump!" if fist else "High five!"
+                started = time.monotonic()
+                try:
+                    await self.holder.bump(fist=fist)
+                except Problem:
+                    if self.stopped:
+                        raise
+                    await self.script(text)  # from here GPT has to work the move out
+                    return
+                self.screen.mic(True, LISTENING, heard=f"{text}  ->  {line}")
+                show(f"{gesture(text)}: {line} ({time.monotonic() - started:.1f} s)")
+                return
             request = self.for_gpt_agent(text)
             gripping = self.holder.gripping
             if request is not None:
@@ -554,7 +580,7 @@ class App:
                 if self.running:
                     show("queued until the arm finishes")
                 reading = None
-                if self.for_gpt_agent(text) is None and not egg(text):
+                if self.for_gpt_agent(text) is None and not egg(text) and not gesture(text):
                     reading = asyncio.create_task(self.read(text))
                 waiting.put_nowait((text, reading))
             while self.running or not waiting.empty():  # no more phrases: finish what was asked

@@ -407,6 +407,34 @@ class Holder:
         await self.open_jaws()
         await self.present()
 
+    async def bump(self, fist: bool = True, reach: float = 60.0) -> None:
+        """A fist bump as one move: the jaws close while the arm reaches towards the engineer
+        and open while it comes back. With fist=False they stay open: a high five. A held
+        thing stays held.
+        """
+        x, y, z = await self._where()
+        points = (inside([x + STEPS["closer"][0] * reach, y, z]), [x, y, z])
+        kept = self.orientation is not None
+        goals = [{"position_mm": point, "orientation": self.orientation} for point in points]
+        if not kept or not all(fits(answer) for answer in await self._reach(goals)):
+            # Not at the jaw angle the arm keeps. Take the angles it can hold at the two points.
+            kept, goals = False, []
+            for point, answer in zip(
+                points, await self._reach([{"position_mm": point} for point in points]), strict=True
+            ):
+                angle = (answer.get("pose") or {}).get("orientation")
+                if not fits(answer) or not angle:
+                    raise Problem("the arm can't reach out from here")
+                angle = {key: angle[key] for key in ("approach", "jaw_yaw_degrees")}
+                goals.append({"position_mm": point, "orientation": angle})
+        jaws = fist and not self.gripping
+        out, back = ({"goal": goal, "max_joint_speed_degrees_per_second": 50} for goal in goals)
+        if jaws:
+            out["gripper_opening"], back["gripper_opening"] = 0.0, 1.0
+        self.position = None  # not known again until the move finishes
+        await self._job("fist bump" if fist else "high five", [out, back])
+        self.position = [x, y, z] if kept else None
+
     async def fist(self) -> None:
         """Close the empty jaws, for a gesture such as a fist bump. Nothing is held afterwards."""
         await self._job("close the jaws into a fist", [{"gripper_opening": 0.0}])

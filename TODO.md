@@ -1,6 +1,6 @@
 # To do: the full test
 
-Handover first written on 20 Dec at 12:05 PM by Raphael's Claude Code session. Brought up to date at 3:10 PM for the 3:30 PM code freeze. Read `AGENTS.md` first for the rules, then this file, then `use-case-20-dec-26.md` for the use case and Raphael's decisions.
+Handover first written on 20 Dec at 12:05 PM by Raphael's Claude Code session. Brought up to date at 3:10 PM for the 3:30 PM code freeze, which Raphael moved to 4:30 PM at 3:31 PM. Read `AGENTS.md` first for the rules, then this file, then `use-case-20-dec-26.md` for the use case and Raphael's decisions.
 
 Keep this file current: tick an item off or rewrite it in the same sync as the work.
 

@@ -14,7 +14,7 @@ This repo is for **Grippy**, our team's entry to the Physical AI Hackathon on Su
 
 ## Working in parallel
 
-Speed matters more than polish. Almost all of the build happens on Sunday between 1:00 PM and the 3:30 PM code freeze.
+Speed matters more than polish. Almost all of the build happens on Sunday between 1:00 PM and the 4:30 PM code freeze.
 
 ### The loop for every agent
 
@@ -102,7 +102,7 @@ Secrets go in `.env` (git ignores it). `.env.example` lists the variables: `OPEN
 ## Hard constraints
 
 - Use only Hebbian's RUA SDK (https://github.com/Hebbian-Robotics/rua) and OpenAI models. Don't add other model providers. Don't add Supabase or other services either: the event doesn't require them.
-- Code freezes at 3:30 PM on Sunday, and everything is due at 5:00 PM. Pick the simple option that works every time over the clever one that works sometimes.
+- Code freezes at 4:30 PM on Sunday (Raphael moved it from 3:30 PM at 3:31 PM), and everything is due at 5:00 PM. Pick the simple option that works every time over the clever one that works sometimes.
 - The repo goes public at submission, and judges can see commit dates. Keep the history honest and readable.
 - Never move the real arm without a person watching it.
 
@@ -127,7 +127,7 @@ One thing is still open: the one sentence on what we add on top of RUA. Don't bu
 
 Our add-on is the domain check, such as knowing what a good solder joint looks like.
 
-**What runs at the 3:30 PM freeze** (`TODO.md` has the details and Raphael's decisions): the engineer speaks in any words, and GPT (`gpt-6.3-astra`) picks a fixed move (grip, put down, let go, closer, further, lower, higher, left, right) and its distance in mm, up to 250, and the `hold` lane makes it as one move (since 2:39 PM). For anything else, GPT writes the whole move as a short script in one reply, acting on any plain request (since 2:37 PM), and the app runs it through the `hold` lane. Every pose is still asked of the arm first, at 30 degrees a second, and kept within 330 mm of the shoulder (`MOST_STRETCH_MM` in `projectx/hold/`), about 365 mm out at hold height. Since 2:58 PM GPT can also do a fist bump, high five, wave, nod, head shake or dance (Raphael: "I want the arm to be fun too"). "I'm done" lifts the board to the top-down camera for the joint check (`checks` lane). The engineer's page at http://127.0.0.1:8765/ shows the mic, the top-down picture, warnings and checks.
+**What ran at 3:30 PM** (the freeze has since moved to 4:30 PM) (`TODO.md` has the details and Raphael's decisions): the engineer speaks in any words, and GPT (`gpt-6.3-astra`) picks a fixed move (grip, put down, let go, closer, further, lower, higher, left, right) and its distance in mm, up to 250, and the `hold` lane makes it as one move (since 2:39 PM). For anything else, GPT writes the whole move as a short script in one reply, acting on any plain request (since 2:37 PM), and the app runs it through the `hold` lane. Every pose is still asked of the arm first, at 30 degrees a second, and kept within 330 mm of the shoulder (`MOST_STRETCH_MM` in `projectx/hold/`), about 365 mm out at hold height. Since 2:58 PM GPT can also do a fist bump, high five, wave, nod, head shake or dance (Raphael: "I want the arm to be fun too"). "I'm done" lifts the board to the top-down camera for the joint check (`checks` lane). The engineer's page at http://127.0.0.1:8765/ shows the mic, the top-down picture, warnings and checks.
 
 ## RUA essentials
 
