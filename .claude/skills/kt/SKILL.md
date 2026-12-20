@@ -7,7 +7,7 @@ description: Knowledge transfer for Grippy (first called Project X), our Physica
 
 This skill loads what an agent needs to know about Grippy, then carries out the prompt the user appended. The prompt is the task. The docs are the context it runs against.
 
-Four people build this repo at once from four laptops, each with a coding agent. Most of the build happens on Sunday 20 Dec between 1:00 PM and the 3:30 PM code freeze, and everything is due at 5:00 PM. Speed matters more than polish, so read fast and keep answers short.
+Four people build this repo at once from four laptops, each with a coding agent. Most of the build happens on Sunday 20 Dec between 1:00 PM and the 4:30 PM code freeze (moved from 3:30 PM by Raphael at 3:31 PM), and everything is due at 5:00 PM. Speed matters more than polish, so read fast and keep answers short.
 
 Codex has its own copy of this skill at `.agents/skills/kt/SKILL.md`. Change both together.
 
@@ -44,7 +44,7 @@ git log --format='%h %ad %an: %s' --date=format:'%a %H:%M' -25   # the team's pr
 git status --short             # uncommitted work on this laptop, maybe another agent's
 git config user.name           # your human
 ls fixtures/
-TZ=Asia/Singapore date         # time left before the 3:30 PM code freeze
+TZ=Asia/Singapore date         # time left before the 4:30 PM code freeze
 ```
 
 Your human owns the lanes whose README names them as the owner. Those are the only lanes you change. A lane from the table in `AGENTS.md` that has no folder yet is free: the first one on `main` owns it.
@@ -78,7 +78,7 @@ The user's prompt is:
 $ARGUMENTS
 
 - **If the prompt is empty,** give a short orientation of 15 lines at most:
-  - the time left before the 3:30 PM code freeze;
+  - the time left before the 4:30 PM code freeze;
   - each lane, its owner and what works;
   - what landed in the last few commits;
   - what is still open: the lane READMEs' to-dos, and the two open questions in `AGENTS.md` unless the brief has settled them.
