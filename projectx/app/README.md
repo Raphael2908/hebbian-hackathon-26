@@ -9,7 +9,8 @@ The demo at the bench. The engineer speaks. The arm holds the board, moves it an
 The app opens one local page, http://127.0.0.1:8765/, in the browser. It shows only:
 
 - **The mic:** a green, pulsing dot while it listens, and the last phrase it heard.
-- **Warnings:** one sentence from GPT for each problem, newest on top, with a picture from the bench camera (or the wrist camera if there is no bench camera) taken at that moment.
+- **The bench:** a live picture from the bench camera (the simulator's overview camera on the simulator), renewed twice a second.
+- **Warnings:** one sentence from GPT for each problem, newest on top, with the bench camera's picture from that moment.
 
 Nothing to install: it is Python's own web server. Put the browser window where the engineer can see it.
 
@@ -46,4 +47,5 @@ The arm goes home and powers off when the app quits, including on Ctrl+C.
 
 - Decide with the team whether "arm" is the right wake word for GPT, or whether GPT should get nothing from the mic at all.
 - "Check for me" isn't a hold command yet, so it goes nowhere while the board is held.
-- Not yet run against an arm: only the start-up failure path (no cameras set) has run, with a real GPT reply on the page.
+- Run on the simulator at 1:25 PM with `fixtures/voice-commands.m4a`: every phrase was heard, "hold this" closed on nothing and GPT's warning showed with a picture, and "stop" ended a move. Not yet run on the real arm.
+- A failed "hold this" doesn't drop the phrases queued after it, so the arm still steps with empty jaws.

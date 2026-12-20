@@ -32,6 +32,7 @@ from projectx.hold import Holder
 
 WAKE_WORD = "arm"  # a spoken phrase reaches GPT only when it starts with this word
 LISTENING = "Mic on, listening"
+LIVE_SECONDS = 0.5  # how often the page's bench picture is renewed
 EXPLAIN = """\
 You speak for a robot arm that holds a circuit board for an electronics engineer while they
 solder. Something went wrong. Tell the engineer in one short sentence, under 20 words, what
@@ -116,13 +117,21 @@ class App:
         self.gpt_running = False
 
     async def picture(self) -> bytes | None:
-        """A frame from the bench camera, or from the wrist camera if there is none."""
+        """A frame from the bench camera: on this laptop, or in RUA (the simulator's overview)."""
         try:
             if self.bench.laptop:
                 return await asyncio.to_thread(self.bench.laptop.snapshot)
-            return (await self.bench.client.camera_jpeg(self.bench.wrist)).jpeg
+            return (await self.bench.client.camera_jpeg(self.bench.overhead)).jpeg
         except Exception:
             return None  # no picture is better than no warning
+
+    async def watch(self) -> None:
+        """Keep the bench picture at the top of the page fresh."""
+        while True:
+            jpeg = await self.picture()
+            if jpeg:
+                self.screen.live(jpeg)
+            await asyncio.sleep(LIVE_SECONDS)
 
     async def warn(self, text: str) -> None:
         print(f"\nWARNING: {text}", flush=True)
@@ -205,6 +214,7 @@ async def demo(options: argparse.Namespace, screen: Screen) -> int:
     record = False if options.no_record else None
     async with connect(real_arm=options.real_arm, record=record, say=show) as bench:
         app = App(screen, bench, Holder(bench.client, bench.arm_name), spoken=not options.typed)
+        watcher = asyncio.create_task(app.watch())
         if options.request:
             await app.ask_gpt(" ".join(options.request))
             return 0
@@ -215,6 +225,7 @@ async def demo(options: argparse.Namespace, screen: Screen) -> int:
         try:
             await app.listen(typed(screen) if options.typed else spoken(screen))
         finally:
+            watcher.cancel()
             if app.holder.gripping:
                 show("the jaws still grip. Take the board: the arm is going home.")
         return 0

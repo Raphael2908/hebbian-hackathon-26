@@ -6,6 +6,7 @@ second. It shows only the microphone, warnings and the pictures that come with t
     screen = Screen()            serves the page and opens it in the browser
     screen.mic(True, "lower")    the mic is on, and what it heard last
     screen.warn("text", jpeg)    a warning for the engineer, with a camera picture or None
+    screen.live(jpeg)            the bench camera's newest picture, shown at the top
 """
 
 import json
@@ -31,6 +32,9 @@ PAGE = """<!doctype html>
                      0% { box-shadow: 0 0 0 0 rgba(46, 204, 113, .6); } }
   #state { font-weight: 600; }
   #heard { color: #999; margin-left: auto; }
+  #live { display: block; max-width: calc(100% - 48px); max-height: 45vh; margin: 24px auto 0;
+          border-radius: 8px; }
+  #live:not([src]) { display: none; }
   #feedback { margin: 24px; min-height: 60vh; padding: 16px 20px; background: #000;
               border: 1px solid #333; border-radius: 8px; }
   #feedback:empty::before { content: "No warnings."; color: #666; }
@@ -43,6 +47,7 @@ PAGE = """<!doctype html>
 <body>
   <div id="mic"><div id="dot"></div><span id="state">Starting</span>
     <span id="heard"></span></div>
+  <img id="live" alt="">
   <div id="feedback"></div>
 <script>
   let shown = -1;
@@ -53,6 +58,11 @@ PAGE = """<!doctype html>
       document.getElementById("state").textContent = news.mic_text;
       document.getElementById("heard").textContent =
         news.heard ? "Heard: \\u201c" + news.heard + "\\u201d" : "";
+      if (news.live) {
+        const next = new Image();
+        next.onload = () => { document.getElementById("live").src = next.src; };
+        next.src = "/live.jpg?" + news.live;
+      }
       if (news.count !== shown) {
         shown = news.count;
         const box = document.getElementById("feedback");
@@ -87,6 +97,8 @@ class Screen:
         self.warnings: list[dict] = []  # newest first
         self.pictures: dict[int, bytes] = {}
         self.count = 0
+        self.live_jpeg: bytes | None = None
+        self.live_count = 0  # tells the page a newer picture is there
         screen = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -95,6 +107,13 @@ class Screen:
                     self._send(PAGE.encode(), "text/html; charset=utf-8")
                 elif self.path == "/state":
                     self._send(json.dumps(screen._state()).encode(), "application/json")
+                elif self.path.startswith("/live.jpg"):
+                    with screen.lock:
+                        jpeg = screen.live_jpeg
+                    if jpeg is None:
+                        self.send_error(404)
+                    else:
+                        self._send(jpeg, "image/jpeg")
                 elif self.path.startswith("/picture/"):
                     number = self.path.split("/")[-1]
                     with screen.lock:
@@ -148,6 +167,11 @@ class Screen:
                 self.pictures.pop(old["picture"], None)
             del self.warnings[KEEP:]
 
+    def live(self, jpeg: bytes) -> None:
+        with self.lock:
+            self.live_jpeg = jpeg
+            self.live_count += 1
+
     def close(self) -> None:
         self.server.shutdown()
 
@@ -159,4 +183,5 @@ class Screen:
                 "heard": self.heard,
                 "warnings": list(self.warnings),
                 "count": self.count,
+                "live": self.live_count,
             }
