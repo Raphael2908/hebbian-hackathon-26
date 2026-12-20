@@ -4,7 +4,9 @@ Guidance for coding agents (Codex, Claude Code and others) working in this repos
 
 ## Status
 
-The dev environment is set up. There is no product code yet. Four people work here at once from four laptops, each with their own coding agent, so read "Working in parallel" before you change anything.
+**Taking over? Read `TODO.md` next.** It lists what works, what the full test is and what to do, in order.
+
+The dev environment is set up, and the real arm answers through RUA Cloud. Four lanes exist: `agent`, `app`, `camera` and `hold`. Four people work here at once from four laptops, each with their own coding agent, so read "Working in parallel" before you change anything.
 
 This repo is for "Project X", our team's entry to the Physical AI Hackathon on Sun 20 Dec 2026 (Lorong AI, Singapore). For the full background, read `context-19-dec-26.md`. The team's live brief is the source of truth and changes over time: https://claude.ai/artifact/GynFZNb39Gvq7VVaYhm3k2 (tabs "Brief" and "Judge stress test").
 
@@ -165,6 +167,6 @@ The model works in mm and degrees. A job can end as completed, limited, stopped_
 **Hardware**
 
 - The SO-101 reaches about 50 cm and carries about 500 g. Plan for a working zone 15 to 40 cm from the base and tools under 200 g.
-- The wrist camera is blocked once the gripper holds something, and it may not focus very close. The overhead camera is flat 2D, so it can't judge height.
+- The wrist camera's frames are only 320 x 240. On the real arm it does see a board held in the jaws, at the bottom of the frame, but that is too coarse to judge a joint. The overhead camera is flat 2D, so it can't judge height.
 - Every move goes through the model, so each step takes a few seconds. That's too slow for live tracking.
 - A real arm can hurt someone. Check clearance, watch the first motions and keep the power cutoff within reach.

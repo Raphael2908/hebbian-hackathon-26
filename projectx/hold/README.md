@@ -95,7 +95,7 @@ Check these on the real arm before the demo. None is measured yet.
 
 ## To do
 
-Against the walkthrough in `use-case-20-dec-26.md`, this lane still lacks:
+`TODO.md` at the top of the repo has the ordered list for the full test. Against the walkthrough in `use-case-20-dec-26.md`, this lane still lacks:
 
 - **The full flow on the real arm.** Only the jaws-only test and one small move have run there. `present()` has not: it moves to `HOLD_SPOT_MM` with the jaws tilted down, which only the simulator has done.
 - **"Check for me":** carry the board to a fixed spot in front of the camera and show both sides. The simulator reported jaw angles from 20 to 340 degrees as reachable, which is enough for a half turn, but nobody has tried it with a part in the jaws.
