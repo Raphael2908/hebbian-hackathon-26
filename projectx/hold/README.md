@@ -58,13 +58,13 @@ uv run python -m projectx.hold --jaws-only   # only open and close the jaws, the
 
 ## What the real arm showed
 
-First runs on the real arm, 20 Dec, through RUA Cloud with `./scripts/real_arm.sh`. Raphael asked for both and the bench was watched.
+First runs on the real arm, 20 Dec, through RUA Cloud with `./scripts/real_arm.sh`. Raphael asked for each one from the bench.
 
 | When | What | Result |
 | --- | --- | --- |
 | 11:54 AM | `--jaws-only --real-arm`: open, close and open the jaws | Worked. The board that was in the jaws dropped, as agreed, and the jaws then closed all the way. 23 s in all |
 | 11:57 AM | A 10 mm move to the arm's left (world +Y) at 20 degrees a second, from a one-off script | Worked. RUA reported the pose reached. The arm measured 9.1 mm, so it stopped 0.9 mm short |
-| 11:59 AM | 50 mm to the left in a straight line, then back, from the same script | Worked both ways. Out, it measured 48.5 mm sideways but also sagged 11.2 mm lower. Back, it ended 1.7 mm to the side of the start and 1.3 mm low |
+| 11:59 AM | 50 mm to the left in a straight line, then back, from another one-off script | Worked both ways. Out, it measured 48.5 mm sideways but also sagged 11.2 mm lower. Back, it ended 1.7 mm to the side of the start and 1.3 mm low |
 
 - **Expect about 1 mm of error on a small move.** After the 10 mm move the arm went home and ended 1.3 mm from where it started. The error adds up: after three runs it rested 3 mm from where it began.
 - **The arm sags when it reaches further out.** The 50 mm move stretched the arm by about 6 mm of reach and it dropped 11 mm in height. RUA still reported the pose as reached. So a "reached" from RUA doesn't mean the height is right: read the measured position back, or check with a camera.
