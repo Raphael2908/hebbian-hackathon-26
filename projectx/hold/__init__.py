@@ -46,6 +46,8 @@ PUT_DOWN_STAGE_MM = 25  # the board goes down in stages, so it travels straight 
 STEPS = {"closer": (-1, 0), "further": (1, 0), "lower": (0, -1), "higher": (0, 1)}
 SIDEWAYS = {"left": 1, "right": -1}
 ACTIONS = ("grip", "release", "put_down", *STEPS, *SIDEWAYS)  # what act() can do
+# turn() moves one joint: which one, and the most one call may turn it, in degrees.
+JOINTS = {"swing": (0, 45), "tilt": (3, 30), "roll": (4, 90)}
 # Where go() may send the jaws, in mm: forward of the base, to its left, above the bench.
 REACH_LIMITS_MM = ((120, 360), (-220, 220), (10, 220))
 # The few phrases the arm knows with no GPT: for typing, and for when GPT can't be reached.
@@ -237,6 +239,23 @@ class Holder:
         raise Problem(
             f"the arm can't reach x {target[0]:.0f}, y {target[1]:.0f}, z {target[2]:.0f} mm"
         )
+
+    async def turn(self, joint: str, degrees: float) -> None:
+        """Turn one joint. "roll" turns the jaws about the line they point along, "tilt" tips
+        them up or down, and "swing" turns the whole arm about its base.
+
+        RUA checks the joint's limits, the arm's own body and the bench. Nothing here knows
+        what else is on the bench.
+        """
+        index, most = JOINTS[joint]
+        if abs(degrees) > most:
+            raise Problem(f"one {joint} is {most} degrees at most")
+        text = (await self.robot.observe()).text
+        arm = json.loads(text[text.index("{") : text.rindex("}") + 1])["arms"][0]
+        joints = list(arm["measured_joints_degrees"])
+        joints[index] += degrees
+        self.position = None  # read back afterwards, with the jaw angle the turn gave
+        await self._job(f"{joint} {degrees:+.0f} degrees", [{"goal": {"joints_degrees": joints}}])
 
     async def step(self, direction: str) -> None:
         """Move the jaws one step: closer (to the engineer), further, lower or higher."""

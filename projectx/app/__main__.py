@@ -58,8 +58,8 @@ in a noisy hall, so many phrases are other people talking, or the engineer talki
 else.
 
 The arm is a third hand. It can only do these things:
-grip - close the jaws on the board the engineer holds between them (hold, grab, take, clamp, \
-close the gripper)
+grip - close the jaws on what the engineer holds between them (hold this, hold it, hold the \
+screwdriver, take it, clamp, close the gripper)
 release - open the jaws right where they are, because the engineer has hold of the thing \
 (let go, release, open, drop it, I've got it, give it to me)
 put_down - lower the thing to the bench and then open the jaws (put it down, set it down, \
@@ -71,11 +71,13 @@ right N - move it N steps to the engineer's right
 lower N - move it N steps down
 higher N - move it N steps up
 stop - freeze at once (wait, hold on, don't move, freeze, careful)
-check - check the solder joints on the board (check for me, is it OK, how do the joints \
-look)
+check - the engineer has finished soldering, or asks for a check: show the board to the \
+camera and check its solder joints (I am done, I'm finished, that's it, check for me, is it \
+OK, how do the joints look)
 task - any other job for the arm, which it then works out with its cameras: grabbing, \
-fetching or picking up a thing on the bench ("grab the screwdriver"), going to a place, \
-getting out of the way, pointing at something, tidying up
+fetching or picking up a thing that lies on the bench ("pick up the marker"), turning, \
+rotating, tilting or flipping what it holds, going to a place, getting out of the way, \
+passing a thing to the engineer, tidying up
 unable - something no small arm can do, such as soldering or answering a question
 none - the phrase is not an instruction to the arm
 
@@ -132,6 +134,10 @@ open()          open the jaws
 close()         close the jaws on what is between them
 go(x, y, z)     move the jaws to that point, in mm
 put_down()      lower what the jaws hold to the bench, let go, and go back to the hold spot
+roll(d)         turn the jaws d degrees about the line they point along, 90 at most either \
+way. It turns what they hold
+tilt(d)         tip the jaws up or down by d degrees, 30 at most either way
+swing(d)        turn the whole arm about its base by d degrees, 45 at most, positive to its left
 say("...")      one short sentence for the engineer, on the screen
 
 The frame: x is forward from the arm's base, y is to the arm's left, z is up from the bench. \
@@ -141,12 +147,14 @@ it reaches, so their left is +y, their right is -y, and "towards me" is -x.
 
 {picture}
 
-To pick a thing up: open(), go() to 70 mm above its middle, go() down to z 15 at the same \
-x and y, close(), go() back up to z 120, then say() what the jaws hold. The jaws close \
-sideways, across the line from the arm's base to the jaws. So they clamp a long thing, such \
-as a screwdriver or a pen, only when it lies along that line, within about 45 degrees. If it \
-lies across, move nothing: write only say("...") asking the engineer to turn it so it points \
-at the arm's base. To move out of the way or go somewhere, one go() is enough. Never write open() while the jaws hold something: write \
+To pick a thing up from the bench: open(), go() to 70 mm above its middle, go() down to \
+z 15 at the same x and y, close(), go() back up to z 120, then say() what the jaws hold. The \
+jaws close sideways, across the line from the arm's base to the jaws, so a long thing grips \
+best when it lies along that line. If it lies across, still try, at its thinnest part. When \
+the engineer already holds the thing between the jaws ("hold the screwdriver"), write only \
+close(). The engineer's hands are often in the picture. That is normal: carry on. To move \
+out of the way or go somewhere, one go() is enough. To turn what the jaws hold, or show \
+another side of it, use roll(), tilt() or swing(). Never write open() while the jaws hold something: write \
 put_down(). If the thing is not in the picture, or these lines can't do what was asked, write \
 only say("...") with the reason. Eight lines at most."""
 # Measured on 20 Dec at 2:23 PM with the phone on its stand: the arm picked up a marker whose
@@ -335,6 +343,8 @@ class App:
             elif name == "go" and len(values) == 3:
                 went = await holder.go([float(value) for value in values])
                 show(f"at x {went[0]:.0f}, y {went[1]:.0f}, z {went[2]:.0f}")
+            elif name in ("roll", "tilt", "swing") and len(values) == 1:
+                await holder.turn(name, float(values[0]))
             elif name == "open" or name == "put_down":
                 if holder.gripping:  # never let go in the air
                     await holder.put_down()
@@ -346,6 +356,25 @@ class App:
                     raise Problem("the jaws closed on nothing, so they opened again")
             else:
                 raise Problem(f"GPT wrote a line the arm can't read: {line}")
+
+    async def inspect(self) -> str:
+        """Lift what the jaws hold towards the top-down camera, check its joints, bring it back."""
+        holder, back = self.holder, None
+        if holder.gripping:
+            back = list(await holder._where())
+            x, y = (holder.spot or back)[:2]
+            # As high as the arm can go over the hold spot, which is under the camera.
+            went = await holder.go([x, y, 160], lifts=(60, 50, 40, 30, 20, 10, 0))
+            show(f"showing it to the camera, {went[2]:.0f} mm up")
+            await asyncio.sleep(1.5)  # the camera's frames run a little behind the arm
+        try:
+            jpeg = await self.picture()
+            if not jpeg:
+                raise Problem("the top-down camera gave no picture, so nothing was checked")
+            return await check_now(None, self.screen, photos=[jpeg])
+        finally:
+            if back and not self.stopped:
+                await holder.go(back, lifts=(0,))
 
     def for_gpt_agent(self, text: str) -> str | None:
         """The request after the wake word, if the phrase starts with it."""
@@ -402,11 +431,8 @@ class App:
                 show("ignored: GPT heard no instruction for the arm")
             elif action == "unable":
                 await self.warn(await explain(text, f"the arm has no way to do that. {CAN_DO}"))
-            elif action == "check":  # the top-down camera's newest picture goes to the joint check
-                jpeg = await self.picture()
-                if not jpeg:
-                    raise Problem("the top-down camera gave no picture, so nothing was checked")
-                show(await check_now(None, self.screen, photos=[jpeg]))
+            elif action == "check":
+                show(await self.inspect())
             elif action == "stop":
                 pass  # a stop already froze the arm in read()
             elif self.gpt_holds:  # what GPT picked up, GPT also moves and sets down

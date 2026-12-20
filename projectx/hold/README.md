@@ -12,6 +12,9 @@ from projectx.hold import Holder, hold_session
 async with hold_session() as holder:  # its own connection to the arm
     await holder.present()  # move to the hold spot with open jaws
     line = await holder.act("lower", 2)  # an action GPT picked: see ACTIONS
+    point = await holder.go([324, 103, 70])  # to a point in mm, at a jaw angle the arm can hold
+    held = await holder.grip()  # close the jaws: True if they stopped on something
+    await holder.open_jaws()  # open them where they are
     line = await holder.command("lower, lower")  # or one of the few phrases the arm knows itself
     await holder.stop()  # freeze the arm at once, from any task
 
@@ -21,12 +24,14 @@ holder.position = None  # after anything else moved the arm: the next step reads
 
 The `app` lane relies on `holder.position = None` and on `holder.gripping`. Keep both when you change `Holder`.
 
-`act(action, times)` does one of `ACTIONS` (`grip`, `put_down`, `closer`, `further`, `lower`, `higher`) and returns one line for the screen. The app uses it: GPT works out what the engineer means, in any words, and picks the action. `command(text)` is the same with no GPT, for typing and for when GPT can't be reached: it knows only the phrases in the table below. `command(text)` takes the engineer's words and returns one line for the screen. It returns `None` when the words aren't one of its commands, so the caller can pass them on to GPT. When the arm can't do it, it raises `Problem`, the agent lane's, with the reason.
+`act(action, times)` does one of `ACTIONS` (`grip`, `release`, `put_down`, `closer`, `further`, `left`, `right`, `lower`, `higher`) and returns one line for the screen. The app uses it: GPT works out what the engineer means, in any words, and picks the action. `command(text)` is the same with no GPT, for typing and for when GPT can't be reached: it knows only the phrases in the table below. `command(text)` takes the engineer's words and returns one line for the screen. It returns `None` when the words aren't one of its commands, so the caller can pass them on to GPT. When the arm can't do it, it raises `Problem`, the agent lane's, with the reason.
 
 | The engineer says | The arm |
 | --- | --- |
 | "hold this", "hold it" | Closes the jaws. If they close on nothing, it opens them again and raises `Problem` |
-| "closer to me", "further" | Moves 10 mm away from its base, or back |
+| "closer to me", "further" | Moves 10 mm towards its base, or away. We take it that the engineer stands behind the arm's base: the top-down picture shows their hands coming in from there. **Not confirmed by Raphael** |
+| "left", "right" (through `act()` only) | Moves 10 mm to the arm's left (+y) or right |
+| "let go", "release" | Opens the jaws where they are. Raphael's decision at 2:27 PM: the engineer has hold of the thing |
 | "lower", "higher" | Moves 10 mm down or up |
 | "lower, lower, lower" | A word said several times is that many steps |
 | "release", "put it down" | Lowers the board to 60 mm above the bench in stages, opens the jaws, and goes back to the hold spot |
@@ -74,6 +79,10 @@ First runs on the real arm, 20 Dec, through RUA Cloud with `./scripts/real_arm.s
 | 1:42 PM | The flow's first move, `present()`: from rest to the hold spot with open jaws, 10 s there, then home | Worked, in 4.8 s. From its rest pose the arm picked 300 mm out, not 280. It measured 298.7 mm out and 150.4 mm up, so 9.6 mm lower than asked, and it stayed there without moving for the 10 s |
 | 1:46 PM | The full spoken test through the app: Raphael at the bench with a real component | Worked. "Hold this" and "Hold it" gripped the component, and "Put it down" lowered it to the bench and opened the jaws. The fixed phrases were the problem: "grab it", "close the gripper" and "let go" did nothing |
 | 1:55 PM | The same with GPT reading every phrase | Worked. "Okay, hold" gripped, "Release it" put the board down, and "Can you grab the screwdriver?" got a GPT reply on the page that the arm can't |
+| 2:12 PM | "Put the board down", after a failed GPT run had made the lane read the arm's position back | Refused twice: "the arm can't lower the board to the bench from here". The arm had sagged 2 mm off the centre line, and from there it can't hold the jaw angle it was sent to. Fixed: reading the position back now takes the arm's real jaw angle too |
+| 2:23 PM | GPT's script for "pick up the marker": `go()` to x 324, y 103, down to 15 mm, close, up | Worked. The jaws stopped on the marker at an opening of 0.25 and lifted it |
+| 2:24 PM | "Closer to me" at y 101, and again at y 80 with a screwdriver held | Refused: off the centre line the arm can't keep one jaw angle. Fixed at 2:27 PM: a step that can't keep the angle takes the angle the arm can hold at the new spot |
+| 2:26 PM | "Put it down" at y -100, after a pick-up at 15 mm | Worked: straight down, jaws open, back to the hold spot |
 
 - **Expect about 1 mm of error on a small move.** After the 10 mm move the arm went home and ended 1.3 mm from where it started. The error adds up: after three runs it rested 3 mm from where it began.
 - **At the hold spot the arm sits about 10 mm low.** Steps are 10 mm from where it was sent, so they stay even, but every height is about 10 mm under the number. The put-down lets go at about 50 mm, not 60.
