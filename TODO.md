@@ -24,10 +24,10 @@ One run on the real arm, with Raphael at the bench:
 | The `hold` lane's commands | Pass on the simulator only. Typed, not spoken | `uv run python -m projectx.hold --sim-part` prints `PASS` |
 | The `hold` lane's flow on the real arm | Never run. Its first move, `present()`, has only run on the simulator | |
 | Gripping a real component | Never done by our code. The arm was already holding a board when we first connected, and we dropped it | |
-| Voice | Nothing. No `voice` folder | |
+| Voice | The `voice` lane turns speech into text with OpenAI's `gpt-transcribe`, and `python -m projectx.hold --voice` drives the arm with it. Proven with a recording and the simulator. Not yet tried with a person speaking, or on the real arm | `VOICE_FILE=fixtures/voice-commands.m4a uv run python -m projectx.hold --voice`, with `./scripts/sim.sh bench` running |
 | Gripper camera | Streams as `host4_arm5_wrist`. A frame is only 320 x 240. It does see a board held in the jaws, at the bottom of the frame | `uv run rua camera snapshot host4_arm5_wrist --out FILE.jpg` |
 | Bench camera | No USB camera was plugged into the laptop at 12:02 PM. The `camera` lane has only been tried with the MacBook's built-in camera | `uv run python -m projectx.camera` lists what macOS sees |
-| OpenAI key | Not in `.env`. Voice and GPT can't run without it | `uv run scripts/check_env.py` |
+| OpenAI key | In `.env` on Raphael's laptop since about 1:10 PM | `uv run scripts/check_env.py` |
 | The `app` lane | Typed requests to GPT. Never run with a real GPT model. It doesn't know the `hold` lane yet | |
 | The `checks` lane | Nothing. No folder | |
 
@@ -35,7 +35,7 @@ One run on the real arm, with Raphael at the bench:
 
 ### A. Raphael, before any code
 
-- [ ] Put `OPENAI_API_KEY` in `.env` with an editor. Never paste it into a chat.
+- [x] Put `OPENAI_API_KEY` in `.env` with an editor. Never paste it into a chat.
 - [ ] Plug the bench camera into the laptop, or use an iPhone that the Mac lists as a camera.
 - [ ] Set both cameras in `.env`: `CAMERA_WRIST=host4_arm5_wrist`, and `CAMERA_OVERHEAD=laptop` for a USB camera or `CAMERA_OVERHEAD=laptop:NAME` to pick one by part of its name.
 - [ ] Run `./scripts/real_arm.sh uv run scripts/check_env.py`. Every line should say ok.
@@ -52,14 +52,19 @@ Do this first. It needs nothing from section A.
 - [ ] **Check the put-down.** `PUT_DOWN_HEIGHT_MM` is 60 mm above the bench, a simulator guess. A board held level may need another height.
 - [ ] Write what happened into `projectx/hold/README.md`, under "What the real arm showed".
 
-### C. Voice control (a new `voice` lane, free to claim)
+### C. Voice control (the `voice` lane, Raphael's)
 
-- [ ] Create `projectx/voice/` by the lane rules in `AGENTS.md`. It listens on the laptop's microphone, sends speech to an OpenAI speech-to-text model and hands back text. Which model is not decided: look it up in OpenAI's current docs first.
-- [ ] `uv run python -m projectx.voice` should print each thing it hears, so it can be tried with no arm.
-- [ ] Hand each piece of text to `holder.command(text)`. It returns a line for the screen, returns `None` when the words aren't a hold command, and raises `Problem` when the arm can't do it. "Lower, lower, lower" in one piece of text is three steps.
-- [ ] **"Stop" must get through while the arm moves.** Keep listening while a command runs, and call `holder.stop()` from another task. `by_hand()` in `projectx/hold/__main__.py` does this for typed text: copy its shape.
-- [ ] Aim for each "lower" to move the arm within about a second. A step itself takes about half a second on the simulator.
-- [ ] Capturing audio needs a package. Add it with `uv add NAME` and sync at once.
+Built on 20 Dec at 1:20 PM. `projectx/voice/README.md` has the contract, the measurements and the limits.
+
+- [x] `projectx/voice/` listens on the laptop's microphone and sends each phrase to OpenAI's `gpt-transcribe`.
+- [x] `uv run python -m projectx.voice` prints each thing it hears, with no arm.
+- [x] `uv run python -m projectx.hold --voice` hands each phrase to `holder.command(text)`.
+- [x] "Stop" gets through while the arm moves, and drops the commands that were waiting.
+- [x] The `sounddevice` package reads the microphone. ffmpeg dropped an eighth of the sound.
+- [ ] **Try it with Raphael speaking:** `uv run python -m projectx.voice`, then say the commands. Only a recording has been tried. If words are missed, run it with `--cut-only` to see how loud the voice is against the room.
+- [ ] **Try it on the real arm, after section B:** `./scripts/real_arm.sh uv run python -m projectx.hold --voice --real-arm`.
+- [ ] The text arrives 1.2 to 1.6 s after the word ends. If that is too slow for "stop", lower `END_SECONDS` in `projectx/voice/__init__.py`.
+- [ ] Decide whether a wake word is needed. The microphone hears the whole hall, and in the app anything that isn't a hold command goes to GPT.
 
 ### D. Two cameras
 
@@ -91,6 +96,8 @@ Do this first. It needs nothing from section A.
 | Open and close the real jaws only | `./scripts/real_arm.sh uv run python -m projectx.hold --jaws-only --real-arm` |
 | Run the hold flow by typing, on the real arm | `./scripts/real_arm.sh uv run python -m projectx.hold --real-arm` |
 | Check a small sideways move on the real arm, moving nothing | `./scripts/real_arm.sh uv run scripts/nudge_sideways.py 10 --preview-only --real-arm` |
+| Print what the microphone hears, with no arm | `uv run python -m projectx.voice` |
+| Say the commands to the real arm | `./scripts/real_arm.sh uv run python -m projectx.hold --voice --real-arm` |
 | Start the simulator with a part to grip | `./scripts/sim.sh bench`, in its own terminal |
 | Check the hold flow on the simulator | `uv run python -m projectx.hold --sim-part` |
 | Sign in again if the cloud says to | `uv run rua auth login` |
@@ -108,4 +115,4 @@ Do this first. It needs nothing from section A.
 
 ## Who owns what
 
-Raphael owns the four lanes that exist: `agent`, `app`, `camera` and `hold`. An agent working for Raphael may change them. `voice` and `checks` are free: the first one on `main` owns it.
+Raphael owns the five lanes that exist: `agent`, `app`, `camera`, `hold` and `voice`. An agent working for Raphael may change them. `checks` is free: the first one on `main` owns it.

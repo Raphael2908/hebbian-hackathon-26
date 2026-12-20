@@ -41,6 +41,7 @@ holder = Holder(bench.client, bench.arm_name)  # on a connection the agent lane 
 ./scripts/sim.sh bench                       # in its own terminal: the simulator with a part
 uv run python -m projectx.hold --sim-part    # a stand-in hand gives the part, and every command is checked
 uv run python -m projectx.hold               # you type what the engineer would say
+uv run python -m projectx.hold --voice       # you say it. Needs OPENAI_API_KEY and a microphone
 uv run python -m projectx.hold --real-arm    # the same on the real arm. Someone must watch it
 uv run python -m projectx.hold --jaws-only   # only open and close the jaws, then go home. The first thing to try on a real arm, with --real-arm
 ```
@@ -99,6 +100,6 @@ Check these on the real arm before the demo. None is measured yet.
 
 - **The full flow on the real arm.** Only the jaws-only test and one small move have run there. `present()` has not: it moves to `HOLD_SPOT_MM` with the jaws tilted down, which only the simulator has done.
 - **"Check for me":** carry the board to a fixed spot in front of the camera and show both sides. The simulator reported jaw angles from 20 to 340 degrees as reachable, which is enough for a half turn, but nobody has tried it with a part in the jaws.
-- **Spoken commands.** Today they are typed. The `voice` lane doesn't exist yet. It only has to pass the words to `command()`.
+- **Spoken commands with a person and the real arm.** `--voice` works on the simulator from a recording (20 Dec, 1:15 PM). Nobody has spoken to it yet. See `projectx/voice/README.md`.
 - **Errors on the app's screen.** `command()` raises `Problem` with a plain reason. The `app` lane is to have GPT turn that into a reply for the engineer.
 - **A board in the simulator.** The simulated part is a 20 mm block, not a thin 4 cm board gripped by its edge.

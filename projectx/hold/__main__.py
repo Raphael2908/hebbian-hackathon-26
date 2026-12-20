@@ -1,6 +1,7 @@
 """The arm as the engineer's third hand: it holds a board while you solder it.
 
 uv run python -m projectx.hold                type what the engineer would say
+uv run python -m projectx.hold --voice        say the commands, don't type them
 uv run python -m projectx.hold --sim-part     the bench simulator plays the engineer, and measures
 uv run python -m projectx.hold --real-arm     the same as the first, on the real arm. Someone must watch it
 uv run python -m projectx.hold --jaws-only    only open and close the jaws. Try this first on a real arm
@@ -10,11 +11,14 @@ The commands: hold this, closer to me, further, lower, higher, release, put it d
 
 import argparse
 import asyncio
+import contextlib
+import re
 import sys
 import threading
 
 from projectx.agent import Problem
 from projectx.hold import STEP_MM, Holder, bench_sim, hold_session
+from projectx.voice import VoiceError, phrases
 
 
 def show(line: str) -> None:
@@ -40,12 +44,12 @@ def ask() -> asyncio.Future:
     return answer
 
 
-async def obey(holder: Holder, text: str) -> None:
+async def obey(holder: Holder, text: str, prompt: str = "> ") -> None:
     try:
         line = await holder.command(text)
     except Problem as problem:
         line = f"can't: {problem}"
-    print(f"\r    {line or 'not a hold command: ' + text}\n> ", end="", flush=True)
+    print(f"\r    {line or 'not a hold command: ' + text}\n{prompt}", end="", flush=True)
 
 
 async def by_hand(holder: Holder) -> int:
@@ -74,6 +78,35 @@ async def by_hand(holder: Holder) -> int:
                 await task  # a stop, sent while the arm moves
         elif text:
             print('    the arm is still moving. Type "stop" to freeze it.\n> ', end="", flush=True)
+
+
+async def by_voice(holder: Holder) -> int:
+    """Spoken commands. One said while the arm moves waits its turn. "Stop" never waits."""
+    print("\nSay it close to the microphone. Keep fingers out of the jaws. Ctrl+C quits.")
+    print("  hold this | closer to me | further | lower | higher | release | stop")
+    waiting: asyncio.Queue[str] = asyncio.Queue()
+
+    async def work() -> None:
+        while True:
+            await obey(holder, await waiting.get(), prompt="")
+            waiting.task_done()
+
+    worker = asyncio.create_task(work())
+    try:
+        async with contextlib.aclosing(phrases(say=show)) as heard:
+            async for text in heard:
+                print(f'heard: "{text}"', flush=True)
+                if "stop" not in re.sub(r"[^a-z]+", " ", text.lower()).split():
+                    waiting.put_nowait(text)
+                    continue
+                while not waiting.empty():  # a stop also drops what was waiting
+                    waiting.get_nowait()
+                    waiting.task_done()
+                await obey(holder, text, prompt="")
+        await waiting.join()  # a recording ran out: finish what it asked for
+    finally:
+        worker.cancel()
+    return 0
 
 
 async def jaws_only(holder: Holder) -> int:
@@ -156,6 +189,8 @@ async def hold(options: argparse.Namespace) -> int:
         show("moving to the hold spot with open jaws")
         await holder.present()
         try:
+            if options.voice:
+                return await by_voice(holder)
             return await (by_simulator(holder) if options.sim_part else by_hand(holder))
         finally:
             if holder.gripping:
@@ -182,13 +217,20 @@ def main() -> int:
         action="store_true",
         help="only open and close the jaws where the arm stands, then send it home",
     )
+    parser.add_argument(
+        "--voice",
+        action="store_true",
+        help="take the commands from the microphone. Needs OPENAI_API_KEY",
+    )
     parser.add_argument("--no-record", action="store_true", help="don't record the session")
     options = parser.parse_args()
     if options.sim_part and options.real_arm:
         parser.error("--sim-part is for the simulator only")
+    if options.voice and (options.sim_part or options.jaws_only):
+        parser.error("--voice goes with neither --sim-part nor --jaws-only")
     try:
         return asyncio.run(hold(options))
-    except Problem as problem:
+    except (Problem, VoiceError) as problem:
         print(f"\nCan't run: {problem}")
         return 1
     except KeyboardInterrupt:

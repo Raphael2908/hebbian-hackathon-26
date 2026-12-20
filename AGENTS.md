@@ -6,7 +6,7 @@ Guidance for coding agents (Codex, Claude Code and others) working in this repos
 
 **Taking over? Read `TODO.md` next.** It lists what works, what the full test is and what to do, in order.
 
-The dev environment is set up, and the real arm answers through RUA Cloud. Four lanes exist: `agent`, `app`, `camera` and `hold`. Four people work here at once from four laptops, each with their own coding agent, so read "Working in parallel" before you change anything.
+The dev environment is set up, and the real arm answers through RUA Cloud. Five lanes exist: `agent`, `app`, `camera`, `hold` and `voice`. Four people work here at once from four laptops, each with their own coding agent, so read "Working in parallel" before you change anything.
 
 This repo is for "Project X", our team's entry to the Physical AI Hackathon on Sun 20 Dec 2026 (Lorong AI, Singapore). For the full background, read `context-19-dec-26.md`. The team's live brief is the source of truth and changes over time: https://claude.ai/artifact/GynFZNb39Gvq7VVaYhm3k2 (tabs "Brief" and "Judge stress test").
 
@@ -36,7 +36,7 @@ These lanes are a suggestion taken from the planned loop. The team can change th
 
 | Lane | What it does | Needs the arm? |
 | --- | --- | --- |
-| `voice` | Turns speech into the request text | No |
+| `voice` | Turns speech from the laptop's microphone into text, one phrase at a time | No |
 | `agent` | GPT plans the steps and drives the arm through RUA's tools | Yes, or the simulator |
 | `checks` | The domain check on a camera image, such as a solder joint | No. Use frames saved in `fixtures/` |
 | `app` | Wires the lanes into the demo and shows results on screen | Yes, for the full run |
@@ -75,6 +75,8 @@ Python is managed by [uv](https://docs.astral.sh/uv/). `README.md` has the full 
 | Get the team's work, or save and share yours | `./scripts/sync.sh`, `./scripts/sync.sh "what changed"` |
 | Install the pinned packages | `uv sync` |
 | Run one lane alone | `uv run python -m projectx.LANE` |
+| Print what the microphone hears | `uv run python -m projectx.voice` |
+| Say the hold commands to the arm, not type them | `uv run python -m projectx.hold --voice` |
 | Give a second agent on this laptop its own copy | `./scripts/worktree.sh NAME` |
 | Check the SDK, the OpenAI key and the arm connection | `uv run scripts/check_env.py` |
 | Start a simulated arm (needs a RUA checkout at `../rua`) | `./scripts/sim.sh` |
@@ -106,7 +108,7 @@ Secrets go in `.env` (git ignores it). `.env.example` lists the variables: `OPEN
 
 A voice-controlled SO-101 arm for hardware and electronics engineers at their bench. The planned loop:
 
-1. **Voice:** an OpenAI speech model turns the spoken request into text. Which model isn't decided yet.
+1. **Voice:** OpenAI's `gpt-transcribe` turns each spoken phrase into text. The `voice` lane does this.
 2. **See:** an overhead camera shows where things are on the bench. A wrist camera gives a close-up, first-person view.
 3. **Plan and act:** GPT turns the request into steps and drives the arm through RUA's model tools.
 4. **Check:** GPT looks again through the cameras, confirms the step worked and retries if it didn't.
