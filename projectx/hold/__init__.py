@@ -45,6 +45,7 @@ STEP_MM = 10  # one "lower" or "closer to me"
 # is MOST_STRETCH_MM below, set to the furthest the real arm has held.
 FORWARD_LIMITS_MM = (100, 370)  # "further" stops at the first, "closer to me" at the second
 HEIGHT_LIMITS_MM = (20, 320)  # "lower" stops at the first, "higher" at the second
+FIST = 0.4  # how far the jaws close for a fist bump: 0 is shut, 1 is open. See bump()
 SHOULDER_MM = (40, 115)  # about where the shoulder joint is: forward of the base, above the bench
 # How far the jaws may be from the shoulder. The arm is about 420 mm long when straight. It
 # held a component at 360 mm out and 220 mm up (337 mm from the shoulder) at 2:56 PM.
@@ -117,6 +118,7 @@ class Holder:
         self.position: list[float] | None = None  # where we last sent the jaws, if it got there
         self.stopped = False
         self.turned: list[float] | None = None  # the joints the last turn() sent
+        self.bumped: tuple | None = None  # where the last bump() was, and its checked poses
 
     async def command(self, text: str) -> str | None:
         """Carry out one typed or spoken command, from the few phrases the arm knows itself.
@@ -408,15 +410,21 @@ class Holder:
         await self.present()
 
     async def bump(self, fist: bool = True, reach: float = 60.0) -> None:
-        """A fist bump as one move: the jaws close while the arm reaches towards the engineer
-        and open while it comes back. With fist=False they stay open: a high five. A held
-        thing stays held.
+        """A fist bump in one job: the arm reaches towards the engineer while the jaws close
+        most of the way, then comes back while they open. With fist=False the jaws stay open:
+        a high five. A held thing stays held.
+
+        The jaws are the slow part. RUA moves them at about 23 degrees a second whatever speed
+        the step asks for, so shutting them fully and opening them again takes 7.5 s by itself:
+        the whole bump took 11 s on the real arm (20 Dec 3:33 PM). So they close to FIST only.
         """
         x, y, z = await self._where()
         points = (inside([x + STEPS["closer"][0] * reach, y, z]), [x, y, z])
         kept = self.orientation is not None
         goals = [{"position_mm": point, "orientation": self.orientation} for point in points]
-        if not kept or not all(fits(answer) for answer in await self._reach(goals)):
+        if self.bumped and self.bumped[0] == [x, y, z, self.orientation]:
+            goals = self.bumped[1]  # same place as the last bump: the arm said yes already
+        elif not kept or not all(fits(answer) for answer in await self._reach(goals)):
             # Not at the jaw angle the arm keeps. Take the angles it can hold at the two points.
             kept, goals = False, []
             for point, answer in zip(
@@ -427,10 +435,11 @@ class Holder:
                     raise Problem("the arm can't reach out from here")
                 angle = {key: angle[key] for key in ("approach", "jaw_yaw_degrees")}
                 goals.append({"position_mm": point, "orientation": angle})
-        jaws = fist and not self.gripping
-        out, back = ({"goal": goal, "max_joint_speed_degrees_per_second": 50} for goal in goals)
-        if jaws:
-            out["gripper_opening"], back["gripper_opening"] = 0.0, 1.0
+        if kept:
+            self.bumped = ([x, y, z, self.orientation], goals)
+        out, back = ({"goal": goal, "max_joint_speed_degrees_per_second": 60} for goal in goals)
+        if fist and not self.gripping:
+            out["gripper_opening"], back["gripper_opening"] = FIST, 1.0
         self.position = None  # not known again until the move finishes
         await self._job("fist bump" if fist else "high five", [out, back])
         self.position = [x, y, z] if kept else None
