@@ -414,10 +414,14 @@ class App:
         holder, back, flipped = self.holder, None, 0.0
         if holder.gripping:
             back = list(await holder._where())
-            x, y = (holder.spot or back)[:2]
-            # As high as the arm can go over the hold spot, which is under the camera. At
-            # 220 mm the check said "too far for the top-down camera" (2:56 PM).
-            went = await holder.go([x, y, 160], lifts=(160, 140, 120, 100, 80, 60, 40, 20, 0))
+            # As high as the arm can go over the hold spot. At 220 mm the check said "too far
+            # for the top-down camera" (2:56 PM). CHECK_SPOT_MM="x,y,z" in .env shows the board
+            # somewhere else, such as straight under the phone: no code change needed.
+            x, y, top = (*(holder.spot or back)[:2], 320.0)
+            if os.environ.get("CHECK_SPOT_MM"):
+                x, y, top = (float(value) for value in os.environ["CHECK_SPOT_MM"].split(","))
+            lifts = tuple(range(int(max(top, 160)) - 160, -1, -20))
+            went = await holder.go([x, y, 160], lifts=lifts)
             show(f"showing it to the camera, {went[2]:.0f} mm up")
             await asyncio.sleep(1.5)  # the camera's frames run a little behind the arm
         try:
