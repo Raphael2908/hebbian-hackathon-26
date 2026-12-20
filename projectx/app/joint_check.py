@@ -14,10 +14,24 @@ sentence for the terminal. Pass crop=False for a photo that is already close up.
 The crop is set as fractions of the frame, so it stays right if the camera's resolution
 changes, but not if the phone moves: then measure ZOOM_CENTRE again on a frame with a board
 in the jaws.
+
+Bowen's local detector: with SOLDER_LOCAL=1 in the environment and SolderCheck installed
+(see projectx/inspection/README.md), check_now() hands 2 or 3 distinct whole frames to
+projectx.inspection in place of GPT. It runs a solder-defect model on this laptop and opens
+its own viewer window. Pass picture= (the app's async picture()) so check_now() can take the
+extra frames. If the detector isn't installed, gets too few frames or fails, the GPT check
+runs as before.
+
+    line = await check_now(None, screen, photos=[jpeg], picture=self.picture)
 """
 
 import asyncio
+import atexit
+import base64
+import inspect
+import os
 import shutil
+import time
 
 from projectx.agent import Problem
 from projectx.app.screen import Screen
@@ -67,13 +81,65 @@ async def zoom(jpeg: bytes) -> bytes:
     return out if process.returncode == 0 and out else jpeg
 
 
+_link = None  # Bowen's viewer stays open between checks, and closes when the app quits
+
+
+async def check_local(screen: Screen, photos: list[bytes], picture=None) -> str | None:
+    """Bowen's local detector, when SOLDER_LOCAL=1 and it is installed. None to use GPT."""
+    global _link
+    if os.environ.get("SOLDER_LOCAL") != "1":
+        return None
+    from projectx.inspection.link.board_inspection import PACKAGE, PYTHON, SolderLink
+
+    if not PYTHON.is_file() or not (PACKAGE / "viewer/weights/board.onnx").is_file():
+        print(f"    local detector not installed in {PACKAGE}: using the GPT check", flush=True)
+        return None
+    frames = list(dict.fromkeys(photos))  # whole frames: the detector frames the board itself
+    for _ in range(4):
+        if len(frames) >= 3 or picture is None:
+            break
+        await asyncio.sleep(0.6)
+        jpeg = picture()
+        jpeg = await jpeg if inspect.isawaitable(jpeg) else jpeg
+        if jpeg and jpeg not in frames:
+            frames.append(jpeg)
+    if len(frames) < 2:
+        print("    local detector needs 2 distinct frames: using the GPT check", flush=True)
+        return None
+    if _link is None:
+        _link = SolderLink()
+        atexit.register(lambda: _link._disconnect())
+    started = time.monotonic()
+    try:
+        result = await asyncio.wait_for(_link.review(frames[:3]), 25)
+    except Exception as error:  # the detector's failure must not cost the engineer a check
+        print(
+            f"    local detector failed ({type(error).__name__}): using the GPT check", flush=True
+        )
+        _link._disconnect()
+        return None
+
+    kind, text = result.get("kind", "unclear"), result.get("text", "")
+    screen.check(kind, text, base64.b64decode(result.get("image") or "") or None)
+    seconds = time.monotonic() - started
+    return f"{MARKS.get(kind, kind.upper())}: {text} (local detector, {seconds:.0f} s)"
+
+
 async def check_now(
-    views, screen: Screen, photos: list[bytes] | None = None, *, crop: bool = True
+    views,
+    screen: Screen,
+    photos: list[bytes] | None = None,
+    *,
+    crop: bool = True,
+    picture=None,
 ) -> str:
     """Check the joints in photos, or in the top-down camera's newest frame from views."""
     photos = photos or [jpeg for jpeg in [views.bench_jpeg() if views else None] if jpeg]
     if not photos:
         raise Problem("the top-down camera has no fresh picture, so the joints can't be checked")
+    local = await check_local(screen, photos, picture)
+    if local:
+        return local
     if crop:
         photos = [await zoom(jpeg) for jpeg in photos]
     check = await check_joints(photos, note=NOTE)

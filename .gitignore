@@ -17,6 +17,10 @@ observations/
 snapshots/
 .sim/
 
+# Bowen's SolderCheck model and photos (SolderCheck.zip): team only, never in the public repo
+projectx/inspection/viewer/weights/
+*.onnx
+
 # OS and editors
 .DS_Store
 .idea/

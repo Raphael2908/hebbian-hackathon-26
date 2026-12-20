@@ -4,6 +4,8 @@ Owner: Raphael2908 (Raphael)
 
 Are the solder joints good? GPT looks at photos of the solder side and reports gaps, bridges and too much solder. This is what we add on top of RUA: knowing what a good joint looks like. It needs no arm, so it works on any photo: a camera frame, or a phone picture if the arm can't show the board in time.
 
+**Bowen's local detector, as an alternative.** `projectx/app/joint_check.py` sends "I'm done" to Bowen's solder-defect model (`projectx/inspection/`) when the app runs with `SOLDER_LOCAL=1` and SolderCheck is installed, and comes back here to GPT if it isn't or fails. This lane itself stays GPT only.
+
 ## What other lanes may call
 
 ```python

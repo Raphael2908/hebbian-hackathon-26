@@ -4,7 +4,7 @@ Guidance for coding agents (Codex, Claude Code and others) working in this repos
 
 ## Status
 
-On the `bowen/solder-inspection` branch, [Bowen's handoff for Raphael and Claude](projectx/inspection/README.md) covers the optional local viewer, the offline app rehearsal and the release confirmation check. The shared app is unchanged until its owner opts in.
+Bowen's local solder detector (`projectx/inspection/`, [Bowen's handoff](projectx/inspection/README.md)) is on `main` since 2:50 PM, at Raphael's request. With `SOLDER_LOCAL=1`, "I'm done" sends the top-down frames to it instead of GPT, and falls back to GPT if it is missing or fails. It runs a model from Hugging Face on the laptop, which bends the OpenAI-only rule below: Raphael's call, 2:49 PM. Its weights and photos come in SolderCheck.zip from Bowen and stay out of Git.
 
 **Taking over? Read `TODO.md` next.** It lists what works, what the full test is and what to do, in order.
 
