@@ -125,6 +125,8 @@ One thing is still open: the one sentence on what we add on top of RUA. Don't bu
 
 Our add-on is the domain check, such as knowing what a good solder joint looks like.
 
+**What runs at the 3:30 PM freeze** (`TODO.md` has the details and Raphael's decisions): the engineer speaks in any words, and GPT (`gpt-6.3-astra`) picks a fixed move (grip, put down, let go, closer, further, lower, higher, left, right) that the `hold` lane runs as checked 10 mm steps. For anything else, GPT writes the whole move as a short script in one reply, and the app runs it through the `hold` lane, so every pose is still checked. "I'm done" lifts the board to the top-down camera for the joint check (`checks` lane). The engineer's page at http://127.0.0.1:8765/ shows the mic, the top-down picture, warnings and checks.
+
 ## RUA essentials
 
 - **Version:** we pin `hebbian-rua[openai]==0.3.0` in `pyproject.toml`. RUA releases almost daily and the SDK should match the server, so check with `uv run rua version --check-server` before changing the pin. The PyPI package called `rua` is a different project.
@@ -144,6 +146,8 @@ Our add-on is the domain check, such as knowing what a good solder joint looks l
 - **Our bench camera is plugged into the laptop, not the arm's Raspberry Pi**, because we don't control the Pi. RUA can't see it. Set `CAMERA_OVERHEAD=laptop` (or `laptop:NAME`): the `camera` lane reads it with ffmpeg and the `agent` lane passes its frames to GPT next to RUA's images. `CAMERA_WRIST` stays a camera on the arm, read through RUA. RUA's recordings don't hold the laptop camera's frames.
 - A phone feed is 720p at 15 frames a second, and it stops if the phone locks or its one-hour invite runs out. Before a run, check the camera is listed as available by `uv run rua camera list`. If a camera is missing, say so and stop. Don't carry on with an old frame.
 - Invite links, QR codes and tokens are secrets. Never print, log or commit them.
+- **The iPhone as the top-down camera:** its first frame after opening is black. At 2:16 PM on 20 Dec it gave no video for about 3 minutes (ffmpeg: "Selected pixel format (yuv420p) is not supported by the input device") and then came back. The picture-to-mm numbers (`PICTURE` in `projectx/app/__main__.py`, `ZOOM_CENTRE` in `projectx/app/joint_check.py`) only hold while the phone stays where it stood at 2:23 PM.
+- **Which way is "closer"** is an assumption Raphael hasn't confirmed: the engineer stands behind the arm's base, as the top-down picture shows, so "closer" is towards the base and their left is +y.
 
 ### Model tools
 
