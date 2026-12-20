@@ -44,5 +44,6 @@ uv run python -m projectx.checks --bench "iPhone Camera"             # a fresh f
 ## To do
 
 - **Real joint photos in `fixtures/`.** None exist yet. Take phone photos of a soldered board, close up and sharp: some good joints, a bridge, a gap, and a ball of solder. Name them after what they show, such as `joints-bridge.jpg`.
-- Show the result on the app's page: the verdict, the sentence and the photo it judged.
+- Say "check for me" to run it: `projectx/app/joint_check.py` shows the result on the page, but no phrase calls it yet.
+- Tried at 2:04 PM on simulator frames with no joints in them: UNCLEAR, "hold the board closer to the camera with the solder side facing it", in 3 to 4 s. Not yet tried on a real joint.
 - "Check for me" in the `hold` lane: carry the board to the bench camera and show both sides, then call `check_joints()` with both frames.

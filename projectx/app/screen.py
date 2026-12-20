@@ -1,12 +1,13 @@
 """The engineer's screen: one local web page that shows the mic is on, and GPT's warnings.
 
 Python's own web server, so there is nothing to install. The page asks for news twice a
-second. It shows only the microphone, warnings and the pictures that come with them.
+second. It shows only the microphone, both cameras, warnings and joint checks with their pictures.
 
     screen = Screen()            serves the page and opens it in the browser
     screen.mic(True, "lower")    the mic is on, and what it heard last
     screen.warn("text", jpeg)    a warning for the engineer, with a camera picture or None
     screen.live(jpeg, "wrist")   a camera's newest picture: "bench" (top-down) or "wrist"
+    screen.check("fail", "A bridge between pins 3 and 4.", jpeg)    a joint check's result
 """
 
 import json
@@ -43,6 +44,12 @@ PAGE = """<!doctype html>
   #feedback:empty::before { content: "No warnings."; color: #666; }
   .warning { padding: 12px 0; border-bottom: 1px solid #222; }
   .warning:first-child { font-size: 26px; color: #ffcc66; }
+  .badge { font-weight: 700; margin-right: 10px; padding: 2px 10px; border-radius: 6px;
+           color: #111; font-size: .8em; }
+  .k-pass .badge { background: #2ecc71; } .k-pass:first-child { color: #b8f5cf; }
+  .k-warn .badge { background: #f1c40f; }
+  .k-fail .badge { background: #e74c3c; color: #fff; } .k-fail:first-child { color: #ffb3aa; }
+  .k-unclear .badge { background: #95a5a6; } .k-unclear:first-child { color: #ddd; }
   .time { color: #777; font-size: 15px; margin-right: 10px; }
   .warning img { display: block; max-width: min(640px, 100%); margin-top: 10px;
                  border-radius: 6px; }
@@ -74,10 +81,16 @@ PAGE = """<!doctype html>
         const box = document.getElementById("feedback");
         box.replaceChildren(...news.warnings.map(w => {
           const row = document.createElement("div");
-          row.className = "warning";
+          row.className = "warning k-" + w.kind;
           const at = document.createElement("span");
           at.className = "time"; at.textContent = w.time;
-          row.append(at, w.text);
+          row.append(at);
+          if (w.kind !== "warning") {
+            const badge = document.createElement("span");
+            badge.className = "badge"; badge.textContent = w.kind.toUpperCase();
+            row.append(badge);
+          }
+          row.append(w.text);
           if (w.picture !== null) {
             const img = document.createElement("img");
             img.src = "/picture/" + w.picture;
@@ -157,7 +170,11 @@ class Screen:
             if heard is not None:
                 self.heard = heard
 
-    def warn(self, text: str, picture: bytes | None = None) -> None:
+    def check(self, verdict: str, sentence: str, picture: bytes | None = None) -> None:
+        """A joint check's result: verdict is pass, warn, fail or unclear."""
+        self.warn(sentence, picture, kind=verdict)
+
+    def warn(self, text: str, picture: bytes | None = None, kind: str = "warning") -> None:
         with self.lock:
             self.count += 1
             if picture:
@@ -167,6 +184,7 @@ class Screen:
                 {
                     "time": time.strftime("%H:%M:%S"),
                     "text": text,
+                    "kind": kind,
                     "picture": self.count if picture else None,
                 },
             )
