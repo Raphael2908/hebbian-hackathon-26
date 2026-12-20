@@ -64,12 +64,12 @@ release - open the jaws right where they are, because the engineer has hold of t
 (let go, release, open, drop it, I've got it, give it to me)
 put_down - lower the thing to the bench and then open the jaws (put it down, set it down, \
 on the table)
-closer N - move the board N steps of 10 mm towards the engineer
-further N - move it N steps away from the engineer
-left N - move it N steps to the engineer's left
-right N - move it N steps to the engineer's right
-lower N - move it N steps down
-higher N - move it N steps up
+closer D - move what the jaws hold D mm towards the engineer
+further D - move it D mm away from the engineer
+left D - move it D mm to the engineer's left
+right D - move it D mm to the engineer's right
+lower D - move it D mm down
+higher D - move it D mm up
 stop - freeze at once (wait, hold on, don't move, freeze, careful)
 check - the engineer has finished soldering, or asks for a check: show the board to the \
 camera and check its solder joints (I am done, I'm finished, that's it, check for me, is it \
@@ -83,10 +83,10 @@ none - the phrase is not an instruction to the arm
 
 The arm can move with or without a board in its jaws.
 
-Answer with one line and nothing else: the action, then N for a move. N is the number of \
-10 mm steps: 3 when no amount is said, 1 for "a bit", "a little" or "slightly", 8 for "a \
-lot", "far" or "out of the way", and the length itself when one is said (5 cm is 5). 12 at \
-most. If you are not sure the phrase is an instruction to the arm, answer \
+Answer with one line and nothing else: the action, then D for a move. You decide D, in \
+mm, from what was said and what makes sense at a bench: the length itself when one is said, \
+about 10 for "a touch", 40 for a plain "move it", 100 or more for "a lot" or "out of the \
+way". 250 at most. If you are not sure the phrase is an instruction to the arm, answer \
 none."""
 SAID = {
     "grip": "hold it",
@@ -123,8 +123,8 @@ async def intent(text: str, gripping: bool, images=()) -> tuple[str, int] | None
     answer = re.sub(r"[^a-z0-9_]+", " ", response.output_text.lower()).split()
     known = (*ACTIONS, "stop", "unable", "task", "check")
     action = answer[0] if answer and answer[0] in known else "none"
-    times = int(answer[1]) if len(answer) > 1 and answer[1].isdigit() else 1
-    return action, max(1, min(times, 12))
+    millimetres = int(answer[1]) if len(answer) > 1 and answer[1].isdigit() else 40
+    return action, max(1, min(round(millimetres / 10), 25))  # hold counts in 10 mm steps
 
 
 PLAN = """You write a short script for a small robot arm on an electronics bench. The engineer \
@@ -144,8 +144,8 @@ swing(d)        turn the whole arm about its base by d degrees, 45 at most, posi
 say("...")      one short sentence for the engineer, on the screen
 
 The frame: x is forward from the arm's base, y is to the arm's left, z is up from the bench. \
-The arm reaches x 120 to 360, y -220 to 220, z 10 to 220, and less far when it is high: \
-beyond x 300 stay under z 120. The engineer stands behind the arm's base and looks the way \
+The arm reaches x 120 to 360, y -220 to 220, z 10 to 220, and less far when it is high. \
+You decide how far to move. The engineer stands behind the arm's base and looks the way \
 it reaches, so their left is +y, their right is -y, and "towards me" is -x.
 
 {picture}
@@ -400,7 +400,7 @@ class App:
         decided = await intent(text, self.holder.gripping or self.gpt_holds)
         if decided:
             action, times = decided
-            label = SAID.get(action) or f"{action}{f' x {times}' if times > 1 else ''}"
+            label = SAID.get(action) or f"{action} {times * 10} mm"
             self.screen.mic(True, LISTENING, heard=f"{text}  ->  {label}")
             show(f"gpt reads it as: {label}")
             if action == "stop":

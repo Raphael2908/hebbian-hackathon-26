@@ -35,8 +35,10 @@ HOLD_REACH_MM = (200, 220, 240, 260, 280, 300)  # how far out they may wait. Nea
 SPEED = 30  # degrees a second at most, for every joint: slow enough to watch on a real arm
 STEP_MM = 10  # one "lower" or "closer to me"
 # The simulated arm reaches every spot inside these limits with the hold spot's jaw angle.
-FORWARD_LIMITS_MM = (200, 320)  # "closer to me" stops at the first, "further" at the second
-HEIGHT_LIMITS_MM = (80, 200)  # "lower" stops at the first, "higher" at the second
+# Raphael, 20 Dec 2:39 PM: fewer fences. These are only an outer fence now. What stops a
+# move is the arm itself: every pose is asked of it first.
+FORWARD_LIMITS_MM = (120, 360)  # "closer to me" stops at the first, "further" at the second
+HEIGHT_LIMITS_MM = (30, 220)  # "lower" stops at the first, "higher" at the second
 PUT_DOWN_HEIGHT_MM = 60  # the jaws let go this high over the bench, and nowhere else
 PUT_DOWN_STAGE_MM = 25  # the board goes down in stages, so it travels straight down
 
