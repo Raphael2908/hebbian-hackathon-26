@@ -47,7 +47,7 @@ All four of us push to `main` all day, each with a coding agent. Three habits ke
 2. **Stay in your lane.** Each of us owns one folder under `projectx/`, and our agents only edit our own folder. That's what stops four agents from overwriting each other.
 3. **One laptop drives the arm at a time.** The person standing at the arm decides which. Everyone else builds against saved camera frames in `fixtures/` or the simulator.
 
-Start every agent session by telling it to read `AGENTS.md`. Codex and Claude Code read it by themselves. It holds the rules above in full, plus the RUA facts an agent needs.
+Start every agent session by telling it to read `AGENTS.md`. Codex and Claude Code read it by themselves. It holds the rules above in full, plus the RUA facts an agent needs. To catch an agent up on everything else (the team's latest work, every doc and the open to-dos), type `$kt` in Codex or `/kt` in Claude Code, followed by the task.
 
 If you run two agents on one laptop, give the second one its own copy of the repo with `./scripts/worktree.sh NAME`.
 

@@ -67,6 +67,7 @@ Python is managed by [uv](https://docs.astral.sh/uv/). `README.md` has the full 
 
 | Task | Command |
 | --- | --- |
+| Catch an agent up on the latest work, every doc and the open to-dos | `/kt TASK` in Claude Code, `$kt TASK` in Codex |
 | Get the team's work, or save and share yours | `./scripts/sync.sh`, `./scripts/sync.sh "what changed"` |
 | Install the pinned packages | `uv sync` |
 | Run one lane alone | `uv run python -m projectx.LANE` |
