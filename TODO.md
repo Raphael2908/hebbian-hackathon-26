@@ -1,6 +1,6 @@
 # To do: the full test
 
-Handover first written on 20 Dec at 12:05 PM by Raphael's Claude Code session. Brought up to date at 4:20 PM. The code freeze is at 4:30 PM: Raphael moved it from 3:30 PM at 3:31 PM. Read `AGENTS.md` first for the rules, then this file, then `use-case-20-dec-26.md` for the use case and Raphael's decisions.
+Handover first written on 20 Dec at 12:05 PM by Raphael's Claude Code session. Brought up to date at 4:27 PM, when Raphael had called testing done (4:20 PM). The code freeze is at 4:30 PM: Raphael moved it from 3:30 PM at 3:31 PM. Read `AGENTS.md` first for the rules, then this file, then `use-case-20-dec-26.md` for the use case and Raphael's decisions.
 
 Keep this file current: tick an item off or rewrite it in the same sync as the work.
 
@@ -149,6 +149,7 @@ Updated at 4:20 PM. The code freeze is at 4:30 PM. Everything below has run on t
 - **The iPhone's first frame after the camera opens is black.** Throw it away. `check_env.py` fails on a blank picture.
 - **The iPhone can stop giving video.** At 2:16 PM it gave none for about 3 minutes, and ffmpeg said "Selected pixel format (yuv420p) is not supported by the input device". It came back by itself.
 - **A fixed picture-to-mm scale breaks when the phone moves.** The stand got nudged at about 2:30 PM and a pick-up missed by 60 mm. GPT now measures from the jaws in each picture. `ZOOM_CENTRE` in `projectx/app/joint_check.py` (measured at 2:35 PM) still assumes the phone stays put: if the joint-check zoom misses the board, measure it again.
+- **A pause in the middle of a sentence splits it into two commands.** In the 4:15 to 4:20 PM real-arm test, "Rotate the component." and "180 degrees." arrived as two phrases and the arm rolled 270 degrees in all. Say a request in one breath, or raise `VOICE_END_SECONDS` in `.env` (the pause that ends a phrase, 0.4 s by default). Write-up in `projectx/app/README.md`.
 - **The speech model can mishear.** It wrote "head" for "hand" twice: "move it to where my head is".
 - **One simulator at a time.** Two agents on `127.0.0.1:8792` knock each other's jobs out with "arm is busy". Ask before you use one someone else started.
 - **If `$kt` in Codex loads something unrelated,** a personal skill with the same name is hiding the repo's copy. Read this file and `AGENTS.md` directly.
