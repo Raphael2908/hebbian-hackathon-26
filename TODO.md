@@ -45,12 +45,13 @@ One run on the real arm, with Raphael at the bench:
 
 The code is ready as far as it can be without moving the real arm. Changed on 20 Dec at 1:36 PM.
 
-- [x] **Change where the arm holds.** The old spot came from the simulator. On the real arm it left no way to go lower or to put the board down. `find_spot()` now asks the arm and picks the nearest spot it can also put down from: 280 mm out and 160 mm up on the real arm, jaws almost level.
+- [x] **Change where the arm holds.** The old spot came from the simulator. On the real arm it left no way to go lower or to put the board down. `find_spot()` now asks the arm and picks the nearest spot it can also put down from: 300 mm out and 160 mm up on the real arm from its rest pose, jaws almost level.
 - [x] **Check every move first.** Each pose is previewed and refused if the arm can't reach it exactly. Each step is capped at 30 degrees a second.
 - [x] **The limits.** A step that the arm can't reach is refused, so the fixed limits are only an outer fence.
 - [x] The simulator check still passes, typed and spoken, and through the app.
-- [ ] **Run the flow by typing, on the real arm:** `./scripts/real_arm.sh uv run python -m projectx.hold --real-arm`. With a component between the jaws, type `hold this`, `lower`, `closer to me`, `stop`, `put it down`. Only when Raphael asks for it and is at the bench. Its first move goes from the rest pose to 280 mm out and 160 mm up.
-- [ ] **Keep the bench clear under the hold spot.** The board comes down about 280 mm in front of the arm's base.
+- [x] **The first move ran on the real arm at 1:42 PM:** to the hold spot (300 mm out from rest) with open jaws, still for 10 s, then home. It sat 9.6 mm lower than asked.
+- [ ] **Run the flow by typing, on the real arm:** `./scripts/real_arm.sh uv run python -m projectx.hold --real-arm`. With a component between the jaws, type `hold this`, `lower`, `closer to me`, `stop`, `put it down`. Only when Raphael asks for it and is at the bench. Its first move goes from the rest pose to 300 mm out and 160 mm up.
+- [ ] **Keep the bench clear under the hold spot.** The board comes down about 300 mm in front of the arm's base.
 - [ ] **Read the height back after each step.** RUA says "reached" even when the arm has sagged: it sagged 11 mm on one 50 mm move.
 - [ ] **Check the put-down.** `PUT_DOWN_HEIGHT_MM` is 60 mm above the bench, a simulator guess. A board held level may need another height.
 - [ ] Write what happened into `projectx/hold/README.md`, under "What the real arm showed".
