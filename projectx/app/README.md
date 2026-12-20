@@ -112,6 +112,21 @@ Changed after this test, and not yet run on the real arm:
 - `swing()` and `tilt()` had their directions worked out from the arm's joint readings: a positive swing goes to the arm's left, a positive tilt tips the jaws up. Neither has run. `roll()` has.
 - The speech model gets the bench's words as hints ("let go", "my hand", "screwdriver"), and GPT is told that "head" is usually "hand".
 
+### The real-arm test, 2:54 to 3:03 PM
+
+After the station was reset, with Raphael in front of the jaws ("closer to me" is now away from the base).
+
+| Time | Said | What happened |
+| --- | --- | --- |
+| 2:55 PM | "Okay, move the arm towards me", "Move the arm up" | 40 mm each, the right way round |
+| 2:56 PM | "Move the arm towards me, fully extended" | 20 mm: it stopped at the 360 mm fence. "Up a bit more" was refused at the 220 mm fence. I moved both fences out to what RUA calls reachable |
+| 2:56 PM | "Okay, rotate 90 degrees towards the right" | `roll(-90)` |
+| 2:57 PM | "Inspect it", twice | Lifted to 220 mm. UNCLEAR both times: too far for the top-down camera to judge |
+| 3:01 PM | "Jarvis, jog it a little" (jerk) | Not heard as the easter egg. It now is |
+| 3:02 PM | "Fully extend the arm" | `go(450, 0, 160)`. The arm went there, then **lost its controller, faulted and fell to the bench**. See `projectx/hold/README.md`. The arm is now kept within what it has held: about 365 mm out |
+
+Added after 2:58 PM, when Raphael asked for the arm to be fun too: a fist bump ("Fist my bump!", from Project Hail Mary), a high five, a wave, a nod, a shake of the head and a dance, which GPT writes from the same script lines plus `fist()`. Checked on the simulator at the `hold` level. Not yet run on the real arm.
+
 Still true: at 1280 x 720 from above, a solder joint is a few pixels wide, so expect UNCLEAR from the check even with the right side up.
 
 ## What other lanes may call
