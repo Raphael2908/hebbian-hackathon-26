@@ -159,9 +159,10 @@ fist()          close the empty jaws into a fist, for a gesture
 say("...")      one short sentence for the engineer, on the screen
 
 The frame: x is forward from the arm's base, y is to the arm's left, z is up from the bench. \
-The arm reaches about 450 mm from its base at most, and less far when it is high or low: \
-x 100 to 460, y -320 to 320, z 10 to 320. A go() the arm can't reach ends the script. \
-You decide how far to move. The engineer stands in front of the jaws and faces the arm, at \
+The arm holds steady up to about 370 mm out from its base, and less when it is high: x \
+100 to 370, y -300 to 300, z 10 to 300. Never send it further: fully stretched it loses \
+power and falls. Asked to extend fully, go to x 360 at the height it is at. A go() past its \
+reach stops at the edge. You decide how far to move. The engineer stands in front of the jaws and faces the arm, at \
 the bottom edge of the picture. So "towards me" is +x, their left is -y (the picture's left) \
 and their right is +y.
 

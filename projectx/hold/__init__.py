@@ -38,10 +38,17 @@ STEP_MM = 10  # one "lower" or "closer to me"
 # The simulated arm reaches every spot inside these limits with the hold spot's jaw angle.
 # Raphael, 20 Dec 2:39 PM: fewer fences. These are only an outer fence now. What stops a
 # move is the arm itself: every pose is asked of it first.
-# 2:56 PM: "fully extended" went 20 mm and hit the old 360 mm fence, so the fence is now past
-# what the arm can reach, and the arm's own answer decides.
-FORWARD_LIMITS_MM = (100, 460)  # "further" stops at the first, "closer to me" at the second
+# 2:56 PM: "fully extended" went 20 mm and hit the old 360 mm fence, so the fence moved out
+# to 460 mm. 3:02 PM: "fully extend the arm" then sent the real arm to 450 mm out. It lost
+# its controller there ("No fresh feedback"), faulted and fell to the bench. RUA said it
+# could reach that point: reachable is not the same as able to hold. So the limit that counts
+# is MOST_STRETCH_MM below, set to the furthest the real arm has held.
+FORWARD_LIMITS_MM = (100, 370)  # "further" stops at the first, "closer to me" at the second
 HEIGHT_LIMITS_MM = (20, 320)  # "lower" stops at the first, "higher" at the second
+SHOULDER_MM = (40, 115)  # about where the shoulder joint is: forward of the base, above the bench
+# How far the jaws may be from the shoulder. The arm is about 420 mm long when straight. It
+# held a component at 360 mm out and 220 mm up (337 mm from the shoulder) at 2:56 PM.
+MOST_STRETCH_MM = 330
 PUT_DOWN_HEIGHT_MM = 60  # the jaws let go this high over the bench, and nowhere else
 PUT_DOWN_STAGE_MM = 25  # the board goes down in stages, so it travels straight down
 
@@ -57,7 +64,7 @@ ACTIONS = ("grip", "release", "put_down", *STEPS, *SIDEWAYS)  # what act() can d
 # to how far the jaws point below level. A roll of +90 ran at 2:41 PM.
 JOINTS = {"swing": (0, 90, -1), "tilt": (3, 45, -1), "roll": (4, 180, 1)}
 # Where go() may send the jaws, in mm: forward of the base, to its left, above the bench.
-REACH_LIMITS_MM = ((100, 460), (-320, 320), (10, 320))
+REACH_LIMITS_MM = ((100, 370), (-320, 320), (10, 320))
 # The few phrases the arm knows with no GPT: for typing, and for when GPT can't be reached.
 # The app doesn't lean on these. It asks GPT what the engineer means, in any words.
 PHRASES = {
@@ -237,10 +244,7 @@ class Holder:
         # A point outside the fence becomes the nearest point inside it. A tilt can carry the
         # jaws past the fence, and the next move then asked for a point "outside" and was
         # refused (simulator rehearsal, 20 Dec 2:59 PM).
-        target = [
-            min(max(value, low), high)
-            for value, (low, high) in zip(target, REACH_LIMITS_MM, strict=True)
-        ]
+        target = inside(target)
         tries = [[target[0], target[1], target[2] + lift] for lift in lifts]
         answers = await self._reach([{"position_mm": point} for point in tries])
         for point, answer in zip(tries, answers, strict=True):
@@ -327,7 +331,10 @@ class Holder:
         # As far as the arm can of what was asked: the whole way, then less, then one step.
         tries = [value + (reach - value) * part for part in (1, 0.8, 0.6, 0.4, 0.2)]
         for far in dict.fromkeys([*tries, value + sign * STEP_MM]):
-            target = [far, y, z] if forward else [x, y, far]
+            target = inside([far, y, z] if forward else [x, y, far])
+            far = target[0] if forward else target[2]  # less, if the arm would stretch too far
+            if abs(far - value) < 1:
+                continue
             goal = {"position_mm": target, "orientation": self.orientation}
             [answer] = await self._reach([goal])
             try:
@@ -449,6 +456,21 @@ class Holder:
                 raise Problem(f"stopped before the arm could {purpose}")
             raise Problem(f"could not {purpose}: {_why(report)}")
         return report
+
+
+def inside(target: list[float]) -> list[float]:
+    """The nearest point to `target` that the arm may go to: in the fence, and not stretched out."""
+    x, y, z = (
+        min(max(value, low), high)
+        for value, (low, high) in zip(target, REACH_LIMITS_MM, strict=True)
+    )
+    out = math.hypot(x, y)
+    stretch = math.hypot(out - SHOULDER_MM[0], z - SHOULDER_MM[1])
+    if stretch > MOST_STRETCH_MM and out > 0:
+        scale = MOST_STRETCH_MM / stretch
+        nearer = SHOULDER_MM[0] + (out - SHOULDER_MM[0]) * scale
+        x, y, z = x * nearer / out, y * nearer / out, SHOULDER_MM[1] + (z - SHOULDER_MM[1]) * scale
+    return [x, y, z]
 
 
 def _heights_down(height: float, floor: float = PUT_DOWN_HEIGHT_MM) -> list[float]:
