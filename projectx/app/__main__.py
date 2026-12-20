@@ -159,14 +159,17 @@ out of the way or go somewhere, one go() is enough. To turn what the jaws hold, 
 another side of it, use roll(), tilt() or swing(). Never write open() while the jaws hold something: write \
 put_down(). If the thing is not in the picture, or these lines can't do what was asked, write \
 only say("...") with the reason. Eight lines at most."""
-# Measured on 20 Dec at 2:23 PM with the phone on its stand: the arm picked up a marker whose
-# middle was at pixel (762, 351) with go(324, 103, 15). It holds only while the phone stays put.
+# GPT measures from the jaws in each picture, so the phone may move between runs. A fixed
+# pixel-to-mm formula found the marker at 2:23 PM and missed by 60 mm at 2:35 PM, after the
+# phone's stand had been nudged.
 PICTURE = """The picture shows the bench from straight above. It is 1280 pixels wide and 720 \
-high. The arm reaches in from the top edge, and its base is just above that edge. x grows \
-down the picture and y grows to the right. Measured today: a thing lying on the bench at \
-pixel (u, v) is at x = 324 + (v - 351) / 1.4 and y = 103 + (u - 762) / 1.4. Use that, and \
-not the jaws in the picture: when the jaws are high above the bench they look bigger, and \
-further from the picture's centre, than the spot under them."""
+high. The arm reaches in from the top edge. x grows down the picture and y grows to the \
+right. On the bench a mm is about 1.4 pixels: check that against the laptop keys, which are \
+19 mm apart. The jaws show in the picture, and you are told where they are in mm, so find \
+them and measure from them: for a thing at pixel (u, v) and the bench spot under the jaws at \
+pixel (u0, v0), x = jaws x + (v - v0) / 1.4 and y = jaws y + (u - u0) / 1.4. The phone is about \
+550 mm above the bench. So when the jaws are z mm up, the spot under them is closer to the \
+picture's centre than the jaws look, by z / 550 of their distance from the centre."""
 NO_PICTURE = """There is no picture of the bench right now, so you cannot see where things \
 are. For a request that needs you to see the bench, write only say("...") and tell the \
 engineer the bench camera is off."""
