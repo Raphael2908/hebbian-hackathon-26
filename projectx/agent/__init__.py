@@ -9,9 +9,14 @@ Other lanes may call:
 
 Both return a Result(outcome, reason). They raise Problem when the run can't start,
 such as a missing key or a camera that isn't streaming.
+
+CAMERA_OVERHEAD=laptop (or laptop:NAME) takes the overhead view from a USB camera on
+this laptop through projectx.camera, since RUA only sees cameras on the arm's own
+computer. GPT gets a fresh frame from it wherever it gets RUA's images.
 """
 
 import asyncio
+import base64
 import json
 import os
 from collections.abc import AsyncGenerator, Callable, Mapping, Sequence
@@ -34,7 +39,10 @@ from hebbian_rua.client.environment import load_environment
 from hebbian_rua.client.llm.openai import OpenAIRobotTools
 from hebbian_rua.client.llm.robot_tools import RequiredCameraUnavailable
 
+from projectx.camera import CameraError, LaptopCamera
+
 LOCAL_API = "http://127.0.0.1:8792"
+LAPTOP = "laptop"  # CAMERA_OVERHEAD=laptop or laptop:NAME means a USB camera on this laptop
 DEFAULT_MODEL = "gpt-6.3-astra"  # override with OPENAI_MODEL in .env
 MAX_TURNS = 30
 
@@ -50,7 +58,7 @@ sentences for the engineer.
 
 Cameras: "{overhead}" shows the whole bench from above. It is flat, so it cannot \
 judge height. "{wrist}" is the close-up view. Frames are not synced with the arm, \
-so an image may be slightly behind the arm's pose.
+so an image may be slightly behind the arm's pose.{camera_note}
 
 Motion: use Cartesian targets and gripper actions. Pose targets are in the server \
 world frame, in mm: +X is forward from the base, +Y is left when facing +X, and +Z \
@@ -87,6 +95,12 @@ FINISH = RobotToolSpec(
         "required": ["outcome", "reason"],
         "additionalProperties": False,
     },
+)
+
+LAPTOP_NOTE = (
+    " The \"{overhead}\" camera is not one of the robot tools' cameras, so don't ask "
+    "observe_robot for it. You get a fresh image from it automatically at the start, "
+    "after every move and whenever you call observe_robot."
 )
 
 
@@ -201,8 +215,39 @@ def _summarize(text: str) -> str:
     return _one_line("; ".join(parts), 320)
 
 
+def _laptop_match(name: str) -> str | None:
+    """For a camera named laptop or laptop:NAME, the NAME part (maybe empty). Else None."""
+    if name == LAPTOP or name.startswith(LAPTOP + ":"):
+        return name[len(LAPTOP) + 1 :].strip()
+    return None
+
+
+async def _laptop_view(camera: LaptopCamera, label: str) -> dict:
+    """A fresh frame from the laptop's camera, in the same form as RUA's camera images."""
+    try:
+        jpeg = await asyncio.to_thread(camera.snapshot)
+    except CameraError as error:
+        raise Problem(f"the laptop camera stopped ({error}). Nothing more was moved.")
+    return {
+        "role": "user",
+        "content": [
+            {"type": "input_text", "text": f"Camera: {label} (on the laptop, taken just now)"},
+            {
+                "type": "input_image",
+                "image_url": "data:image/jpeg;base64," + base64.b64encode(jpeg).decode(),
+                "detail": "auto",
+            },
+        ],
+    }
+
+
 async def _drive(
-    robot: BenchTools, request: str, model: str, instructions: str, say: Callable[[str], None]
+    robot: BenchTools,
+    request: str,
+    model: str,
+    instructions: str,
+    say: Callable[[str], None],
+    laptop: tuple[LaptopCamera, str] | None = None,
 ) -> Result:
     from openai import APIConnectionError, APIStatusError, AsyncOpenAI, AuthenticationError
 
@@ -210,12 +255,17 @@ async def _drive(
     pending: list = [{"role": "user", "content": request}]
     previous_response_id: str | None = None
     revisions: Mapping[str, int] | None = None
+    looked = False  # GPT asked to look last turn, so it gets the laptop's view too
     async with AsyncOpenAI() as openai:
         for _ in range(MAX_TURNS):
             if revisions is None:
                 observation = await adapter.observe(wait_for_recovery=True)
                 pending.append(observation.message)
                 revisions = observation.revisions
+                looked = True
+            if looked and laptop is not None:
+                pending.append(await _laptop_view(*laptop))
+            looked = False
             try:
                 response = await openai.responses.create(
                     model=model,
@@ -251,6 +301,7 @@ async def _drive(
                     say(f"  {mark}: {_summarize(result.text)}")
             previous_response_id = response.id
             pending = list(turn.messages)
+            looked = any(result.call.name == "observe_robot" for result in turn.results)
             if robot.finished is not None:
                 return robot.finished
             if _must_stop(turn.results):
@@ -265,28 +316,40 @@ async def _drive(
 class Bench:
     """A connected, enabled arm. Get one from connect()."""
 
-    def __init__(self, client: RuaClient, arm_name: str, overhead: str, wrist: str, model: str):
+    def __init__(
+        self,
+        client: RuaClient,
+        arm_name: str,
+        overhead: str,
+        wrist: str,
+        model: str,
+        laptop: LaptopCamera | None = None,
+    ):
         self.client, self.arm_name, self.model = client, arm_name, model
         self.overhead, self.wrist = overhead, wrist
+        self.laptop = laptop  # the overhead camera, when it is on this laptop and not in RUA
 
     async def do(self, request: str, *, say: Callable[[str], None] = print) -> Result:
         """Let GPT carry out one request on the arm."""
+        in_rua = [self.wrist] if self.laptop else [self.overhead, self.wrist]
         async with agent_task(
             self.client, request, report_error=lambda message: say(f"warning: {message}")
         ) as task:
             robot = task.robot_tools(
-                BenchTools(
-                    self.client, self.arm_name, required_cameras=[self.overhead, self.wrist]
-                ).map_tools(filter_job_actions(lambda action: action != "joints"))
+                BenchTools(self.client, self.arm_name, required_cameras=in_rua).map_tools(
+                    filter_job_actions(lambda action: action != "joints")
+                )
             )
             instructions = INSTRUCTIONS.format(
                 overhead=self.overhead,
                 wrist=self.wrist,
+                camera_note=LAPTOP_NOTE.format(overhead=self.overhead) if self.laptop else "",
                 layout=BENCH_LAYOUT,
                 context=json.dumps(await robot.context()),
             )
+            laptop = (self.laptop, self.overhead) if self.laptop else None
             try:
-                result = await _drive(robot, request, self.model, instructions, say)
+                result = await _drive(robot, request, self.model, instructions, say, laptop)
             except RequiredCameraUnavailable as error:
                 raise Problem(f"a camera stopped streaming ({error}). Nothing more was moved.")
             if result.outcome in ("succeeded", "failed"):
@@ -370,8 +433,19 @@ async def connect(
     if host not in LOCAL_HOSTS and not real_arm:
         raise Problem(f"{host} is a real arm. {NEEDS_A_WATCHER}")
     model = os.environ.get("OPENAI_MODEL") or DEFAULT_MODEL
+    laptop_match = _laptop_match(overhead)
     try:
         async with AsyncExitStack() as stack:
+            laptop = None
+            if laptop_match is not None:
+                # Open the laptop's camera first, so a missing camera stops us before the arm.
+                laptop = LaptopCamera(laptop_match)
+                try:
+                    await asyncio.to_thread(laptop.start)
+                except CameraError as error:
+                    raise Problem(f"the overhead camera on this laptop can't be used: {error}")
+                stack.callback(laptop.close)
+                overhead = "overhead"  # the name GPT sees for it
             try:
                 client = await stack.enter_async_context(
                     RuaClient(bearer_token=os.environ.get("RUA_API_TOKEN") or None)
@@ -384,7 +458,8 @@ async def connect(
                         f"simulator. {NEEDS_A_WATCHER}"
                     )
                 streaming = await client.camera_names()
-                missing = [name for name in (overhead, wrist) if name not in streaming]
+                in_rua = [wrist] if laptop else [overhead, wrist]
+                missing = [name for name in in_rua if name not in streaming]
                 if missing:
                     raise Problem(
                         f"camera {' and '.join(missing)} is not streaming "
@@ -406,8 +481,10 @@ async def connect(
                 raise Problem(_explain(error, host)) from error
             kind = "the simulator" if simulated else f"a REAL arm ({robot_name})"
             say(f"connected to {kind}: arm {arm_name} at {host}, using {model}")
+            if laptop:
+                say(f"overhead camera: {laptop.name}, on this laptop")
             try:
-                yield Bench(client, arm_name, overhead, wrist, model)
+                yield Bench(client, arm_name, overhead, wrist, model, laptop)
             finally:
                 await _park(arm, say)
     except ConnectionError as error:

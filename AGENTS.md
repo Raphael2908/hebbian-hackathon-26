@@ -38,6 +38,7 @@ These lanes are a suggestion taken from the planned loop. The team can change th
 | `agent` | GPT plans the steps and drives the arm through RUA's tools | Yes, or the simulator |
 | `checks` | The domain check on a camera image, such as a solder joint | No. Use frames saved in `fixtures/` |
 | `app` | Wires the lanes into the demo and shows results on screen | Yes, for the full run |
+| `camera` | Reads the USB camera plugged into this laptop and hands its frames to the agent | No |
 
 ### Shared files
 
@@ -130,6 +131,7 @@ Our add-on is the domain check, such as knowing what a good solder joint looks l
 
 - Never hard-code a camera name. Read the overhead view's name from `CAMERA_OVERHEAD` and the close-up view's from `CAMERA_WRIST`. Both are set in `.env`, and `scripts/check_env.py` checks that they are streaming.
 - A camera can be a USB camera on the arm's server, a simulator view (`sim_...`) or a phone. `uv run scripts/phone_camera.py NAME` adds a phone: it shows a QR code that a person scans. The server needs live video (LiveKit) for that, which the simulator doesn't have.
+- **Our bench camera is plugged into the laptop, not the arm's Raspberry Pi**, because we don't control the Pi. RUA can't see it. Set `CAMERA_OVERHEAD=laptop` (or `laptop:NAME`): the `camera` lane reads it with ffmpeg and the `agent` lane passes its frames to GPT next to RUA's images. `CAMERA_WRIST` stays a camera on the arm, read through RUA. RUA's recordings don't hold the laptop camera's frames.
 - A phone feed is 720p at 15 frames a second, and it stops if the phone locks or its one-hour invite runs out. Before a run, check the camera is listed as available by `uv run rua camera list`. If a camera is missing, say so and stop. Don't carry on with an old frame.
 - Invite links, QR codes and tokens are secrets. Never print, log or commit them.
 

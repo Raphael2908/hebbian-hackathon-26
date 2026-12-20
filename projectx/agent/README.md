@@ -26,6 +26,8 @@ async with connect() as bench:  # several requests in one sitting
 uv run python -m projectx.agent "lift the gripper 5 cm and open it"
 ```
 
+With `CAMERA_OVERHEAD=laptop` (or `laptop:NAME`), the overhead view comes from a USB camera plugged into this laptop, through the `camera` lane, because RUA only sees cameras on the arm's own computer. GPT gets a fresh frame from it at the start, after every move and whenever it calls `observe_robot`. Only `CAMERA_WRIST` then has to stream in RUA. RUA's recordings don't hold the laptop camera's frames, and RUA doesn't stop a job when it drops: the agent checks it before every look and stops the run instead.
+
 It needs `OPENAI_API_KEY`, `CAMERA_OVERHEAD` and `CAMERA_WRIST` in `.env`, and an arm: the simulator (`./scripts/sim.sh`) or the real one. A real arm only moves with `--real-arm`, and only with a person watching it. The lane asks the server which it is: only our simulator reports a robot named `so101-mujoco`. Anything else counts as real, including the Raspberry Pi's server reached through a tunnel at `127.0.0.1`.
 
 ## To do

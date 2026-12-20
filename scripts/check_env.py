@@ -80,6 +80,31 @@ def check_openai() -> None:
         note("voice models on this key: " + ", ".join(voice[:10]))
 
 
+def is_laptop_camera(name: str) -> bool:
+    return name == "laptop" or name.startswith("laptop:")
+
+
+def check_laptop_camera() -> None:
+    """CAMERA_OVERHEAD=laptop[:NAME] is a USB camera on this laptop that GPT reads directly."""
+    wanted = os.environ.get("CAMERA_OVERHEAD") or ""
+    if not is_laptop_camera(wanted):
+        return
+    print("Laptop camera")
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    from projectx.camera import CameraError, LaptopCamera
+
+    try:
+        with LaptopCamera(wanted.partition(":")[2].strip()) as camera:
+            size = len(camera.snapshot()) // 1024
+            ok(f"CAMERA_OVERHEAD={wanted}: {camera.name} gives pictures ({size} KB a frame)")
+    except CameraError as error:
+        bad(
+            f"CAMERA_OVERHEAD={wanted}: {error}",
+            "plug the camera into this laptop. See the cameras with: "
+            "uv run python -m projectx.camera",
+        )
+
+
 def same_origin(first: str, second: str) -> bool:
     return first.rstrip("/") == second.rstrip("/")
 
@@ -182,6 +207,8 @@ def check_arm(sdk: str) -> bool:
                     f"put {role}=NAME in .env, with a name from the line above. "
                     "To add a phone as a camera: uv run scripts/phone_camera.py",
                 )
+            elif is_laptop_camera(wanted):
+                note(f"{role}={wanted} is plugged into this laptop, not RUA (see Laptop camera)")
             elif wanted in cameras:
                 ok(f"{role}={wanted} is streaming")
             else:
@@ -245,6 +272,7 @@ def main() -> int:
     env_file = load_environment()
     note(f"settings loaded from {env_file}" if env_file else "no .env file found here")
     check_openai()
+    check_laptop_camera()
     if check_arm(sdk):
         check_sdk_connection()
     print()
