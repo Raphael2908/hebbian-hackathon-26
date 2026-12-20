@@ -45,6 +45,7 @@ One run on the real arm, with Raphael at the bench:
 Do this first. It needs nothing from section A.
 
 - [ ] **Change where the arm holds.** `present()` moves to `HOLD_SPOT_MM`, 200 mm out and 200 mm up, with the jaws tilted 45 degrees down. That came from the simulator. The real arm rests with level jaws at 251 mm out and 155 mm up, which already looks like a good hold pose. Simplest: make `present()` keep the pose the arm rests in and only open the jaws. Read the pose and jaw angle from the arm, as `/tool/orientation` in `RobotTools.observe()` gives them, in place of asking `preview_pose` for an angle.
+- [ ] **Copy the careful move from `scripts/nudge_sideways.py`.** It is the script that moved the real arm at 11:57 and 11:59 AM: it reads the pose, previews the target, moves at 20 degrees a second and reads the measured position back. It runs on the simulator too.
 - [ ] **Measure the limits again for that jaw angle.** `FORWARD_LIMITS_MM` and `HEIGHT_LIMITS_MM` were measured on the simulator with the tilted jaws. One `preview_pose` call with a grid of poses does it and moves nothing.
 - [ ] **Run the flow by typing:** `./scripts/real_arm.sh uv run python -m projectx.hold --real-arm`. With a component between the jaws, type `hold this`, `lower`, `closer to me`, `stop`, `put it down`. Only when Raphael asks for it and is at the bench.
 - [ ] **Read the position back after each step.** RUA says "reached" even when the arm has sagged. Report the measured height, and correct for it if a step lands more than a few mm off.
@@ -89,6 +90,7 @@ Do this first. It needs nothing from section A.
 | Read the real arm's state, moving nothing | `uv run rua state` |
 | Open and close the real jaws only | `./scripts/real_arm.sh uv run python -m projectx.hold --jaws-only --real-arm` |
 | Run the hold flow by typing, on the real arm | `./scripts/real_arm.sh uv run python -m projectx.hold --real-arm` |
+| Check a small sideways move on the real arm, moving nothing | `./scripts/real_arm.sh uv run scripts/nudge_sideways.py 10 --preview-only --real-arm` |
 | Start the simulator with a part to grip | `./scripts/sim.sh bench`, in its own terminal |
 | Check the hold flow on the simulator | `uv run python -m projectx.hold --sim-part` |
 | Sign in again if the cloud says to | `uv run rua auth login` |
