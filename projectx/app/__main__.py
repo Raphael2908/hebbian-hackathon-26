@@ -1,20 +1,66 @@
-"""The demo: ask for something at the bench and the arm does it.
+"""The demo at the bench: the engineer speaks, the arm holds the board and moves it.
 
-uv run python -m projectx.app                      type requests one at a time
-uv run python -m projectx.app "check my joints"    one request, then quit
+uv run python -m projectx.app                    listen to the mic and open the engineer's page
+uv run python -m projectx.app --typed            type in the terminal in place of speaking
+uv run python -m projectx.app "show me the board"    one request to GPT, then quit
+./scripts/real_arm.sh uv run python -m projectx.app --real-arm    the real arm. Someone must watch it
+
+Every phrase goes to the hold lane first: hold this, closer to me, further, lower, higher,
+release, put it down, stop. A spoken phrase that starts with "arm" ("arm, show me the
+board") goes to GPT instead, which drives the arm through RUA, but only while the jaws are
+empty: GPT never moves a held board. Other talk is ignored, so talk in the hall moves nothing.
+
+When the arm, a camera, the mic or GPT has a problem, GPT tells the engineer in one sentence
+on the page, with a camera picture.
 """
 
 import argparse
 import asyncio
+import contextlib
+import os
+import re
 import sys
 import threading
 import time
+from collections.abc import AsyncIterator
 
-from projectx.agent import Bench, Problem, connect
+from hebbian_rua.client.environment import load_environment
+
+from projectx.agent import DEFAULT_MODEL, Bench, Problem, connect
+from projectx.app.screen import Screen
+from projectx.hold import Holder
+
+WAKE_WORD = "arm"  # a spoken phrase reaches GPT only when it starts with this word
+LISTENING = "Mic on, listening"
+EXPLAIN = """\
+You speak for a robot arm that holds a circuit board for an electronics engineer while they
+solder. Something went wrong. Tell the engineer in one short sentence, under 20 words, what
+went wrong and what they can do next. The arm knows these spoken commands: hold this, closer
+to me, further, lower, higher, put it down, stop. No greeting, no apology."""
 
 
 def show(line: str) -> None:
     print(f"    {line}", flush=True)
+
+
+def words(text: str) -> list[str]:
+    return re.sub(r"[^a-z]+", " ", text.lower()).split()
+
+
+async def explain(said: str, reason: str) -> str:
+    """GPT turns a reason from the code into one sentence for the engineer."""
+    from openai import AsyncOpenAI, OpenAIError
+
+    model = os.environ.get("OPENAI_MODEL") or DEFAULT_MODEL
+    context = f'The engineer said: "{said}". ' if said else ""
+    try:
+        async with AsyncOpenAI(timeout=10) as openai:
+            response = await openai.responses.create(
+                model=model, instructions=EXPLAIN, input=f"{context}What went wrong: {reason}"
+            )
+        return response.output_text.strip() or reason
+    except OpenAIError:
+        return reason  # GPT can't be reached: show the plain reason
 
 
 def ask(prompt: str) -> asyncio.Future:
@@ -36,34 +82,168 @@ def ask(prompt: str) -> asyncio.Future:
     return answer
 
 
-async def carry_out(bench: Bench, request: str) -> bool:
-    started = time.monotonic()
-    result = await bench.do(request, say=show)
-    seconds = time.monotonic() - started
-    mark = "DONE" if result.outcome == "succeeded" else result.outcome.upper()
-    print(f"\n{mark} in {seconds:.0f} s: {result.reason}", flush=True)
-    return result.outcome == "succeeded"
+async def typed(screen: Screen) -> AsyncIterator[str]:
+    screen.mic(False, "Mic off: typing in the terminal")
+    print('\nType what the engineer says. "q" or an empty line quits.')
+    while True:
+        text = (await ask("\nYou: ")).strip()
+        if text.lower() in ("", "q", "quit"):
+            return
+        screen.mic(False, "Mic off: typing in the terminal", heard=text)
+        yield text
 
 
-async def demo(options: argparse.Namespace) -> int:
+async def spoken(screen: Screen) -> AsyncIterator[str]:
+    from projectx.voice import VoiceError, phrases
+
+    print("\nSpeak close to the microphone. Ctrl+C quits.")
+    try:
+        async with contextlib.aclosing(phrases(say=show)) as heard:
+            screen.mic(True, LISTENING)
+            async for text in heard:
+                print(f"\nHeard: {text}", flush=True)
+                screen.mic(True, LISTENING, heard=text)
+                yield text
+    except VoiceError as error:
+        screen.mic(False, "Mic off")
+        raise Problem(f"the microphone stopped: {error}")
+
+
+class App:
+    def __init__(self, screen: Screen, bench: Bench, holder: Holder, spoken: bool):
+        self.screen, self.bench, self.holder, self.spoken = screen, bench, holder, spoken
+        self.stopped = False  # "stop" was said during the current command
+        self.gpt_running = False
+
+    async def picture(self) -> bytes | None:
+        """A frame from the bench camera, or from the wrist camera if there is none."""
+        try:
+            if self.bench.laptop:
+                return await asyncio.to_thread(self.bench.laptop.snapshot)
+            return (await self.bench.client.camera_jpeg(self.bench.wrist)).jpeg
+        except Exception:
+            return None  # no picture is better than no warning
+
+    async def warn(self, text: str) -> None:
+        print(f"\nWARNING: {text}", flush=True)
+        self.screen.warn(text, await self.picture())
+
+    async def ask_gpt(self, request: str) -> None:
+        started = time.monotonic()
+        self.gpt_running = True
+        try:
+            result = await self.bench.do(request, say=show)
+        finally:
+            self.gpt_running = False
+            self.holder.position = None  # GPT may have moved the arm: hold reads it afresh
+        print(f"\n{result.outcome.upper()} in {time.monotonic() - started:.0f} s: {result.reason}")
+        if result.outcome != "succeeded":
+            await self.warn(result.reason)  # already a sentence from GPT
+
+    async def carry_out(self, text: str) -> None:
+        self.stopped = False
+        said = words(text)
+        to_gpt = said[:1] == [WAKE_WORD] or said[:2] == ["hey", WAKE_WORD]
+        if to_gpt:
+            text = " ".join(said[said.index(WAKE_WORD) + 1 :])
+        try:
+            line = await self.holder.command(text)
+            if line is not None:
+                show(line)
+            elif self.spoken and not to_gpt:
+                show(f'ignored: not a command, and it doesn\'t start with "{WAKE_WORD}"')
+            elif self.holder.gripping:
+                await self.warn(
+                    f'"{text}" is not a hold command, and GPT never moves a held board. '
+                    'Say "put it down" first.'
+                )
+            elif text:
+                await self.ask_gpt(text)
+        except Problem as problem:
+            if self.stopped:
+                show(f"stopped: {problem}")
+            else:
+                await self.warn(await explain(text, str(problem)))
+
+    async def listen(self, lines: AsyncIterator[str]) -> None:
+        """Carry out each phrase in turn. "Stop" never waits: it freezes the arm at once."""
+        waiting: asyncio.Queue[str] = asyncio.Queue()
+        running: asyncio.Task | None = None
+
+        async def work() -> None:
+            nonlocal running
+            while True:
+                text = await waiting.get()
+                running = asyncio.create_task(self.carry_out(text))
+                with contextlib.suppress(asyncio.CancelledError):
+                    await running
+                running = None
+
+        worker = asyncio.create_task(work())
+        try:
+            async for text in lines:
+                if "stop" in words(text):
+                    while not waiting.empty():
+                        waiting.get_nowait()
+                    self.stopped = True
+                    await self.holder.stop()
+                    if running and self.gpt_running:
+                        running.cancel()  # the hold lane's own moves end by themselves
+                    show("stopped. The arm holds still")
+                    continue
+                if running:
+                    show("queued until the arm finishes")
+                waiting.put_nowait(text)
+        finally:
+            worker.cancel()
+            if running:
+                await self.holder.stop()
+                running.cancel()
+
+
+async def demo(options: argparse.Namespace, screen: Screen) -> int:
     record = False if options.no_record else None
     async with connect(real_arm=options.real_arm, record=record, say=show) as bench:
+        app = App(screen, bench, Holder(bench.client, bench.arm_name), spoken=not options.typed)
         if options.request:
-            return 0 if await carry_out(bench, " ".join(options.request)) else 1
-        print("\nAsk for something at the bench. Press Enter on an empty line to quit.")
-        while True:
-            request = (await ask("\nYou: ")).strip()
-            if not request:
-                return 0
-            await carry_out(bench, request)
+            await app.ask_gpt(" ".join(options.request))
+            return 0
+        show("moving to the hold spot with open jaws")
+        await app.holder.present()
+        print("\nSay: hold this | closer to me | further | lower | higher | put it down | stop")
+        print(f'Start with "{WAKE_WORD}" to ask GPT. Keep fingers out of the jaws.')
+        try:
+            await app.listen(typed(screen) if options.typed else spoken(screen))
+        finally:
+            if app.holder.gripping:
+                show("the jaws still grip. Take the board: the arm is going home.")
+        return 0
+
+
+async def start(options: argparse.Namespace) -> int:
+    load_environment()
+    screen = Screen(open_browser=not options.no_browser)
+    print(f"The engineer's page: {screen.url}")
+    try:
+        return await demo(options, screen)
+    except Problem as problem:
+        screen.mic(False, "Mic off")
+        text = await explain("", str(problem))
+        print(f"\nCan't run: {problem}\nWARNING: {text}")
+        screen.warn(text)
+        print("The page stays open so the engineer can read it. Ctrl+C quits.")
+        await asyncio.Event().wait()
+        return 1
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(
         prog="python -m projectx.app",
-        description="Project X: ask for something at the bench and the arm does it.",
+        description="Project X: the arm holds the board while you solder, and you speak to it.",
     )
-    parser.add_argument("request", nargs="*", help="one request. Leave it out to type several")
+    parser.add_argument("request", nargs="*", help="one request to GPT, then quit")
+    parser.add_argument("--typed", action="store_true", help="type in place of speaking")
+    parser.add_argument("--no-browser", action="store_true", help="don't open the page")
     parser.add_argument(
         "--real-arm",
         action="store_true",
@@ -73,10 +253,7 @@ def main() -> int:
     options = parser.parse_args()
     print("Project X")
     try:
-        return asyncio.run(demo(options))
-    except Problem as problem:
-        print(f"\nCan't run: {problem}")
-        return 1
+        return asyncio.run(start(options))
     except KeyboardInterrupt:
         print("\nStopped by you.")
         return 130
