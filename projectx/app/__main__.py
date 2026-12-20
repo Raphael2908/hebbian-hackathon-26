@@ -145,7 +145,8 @@ swing(d)        turn the whole arm about its base by d degrees, 90 at most, posi
 say("...")      one short sentence for the engineer, on the screen
 
 The frame: x is forward from the arm's base, y is to the arm's left, z is up from the bench. \
-The arm reaches x 120 to 360, y -220 to 220, z 10 to 220, and less far when it is high. \
+The arm reaches about 450 mm from its base at most, and less far when it is high or low: \
+x 100 to 460, y -320 to 320, z 10 to 320. A go() the arm can't reach ends the script. \
 You decide how far to move. The engineer stands in front of the jaws and faces the arm, at \
 the bottom edge of the picture. So "towards me" is +x, their left is -y (the picture's left) \
 and their right is +y.

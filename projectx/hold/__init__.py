@@ -38,8 +38,10 @@ STEP_MM = 10  # one "lower" or "closer to me"
 # The simulated arm reaches every spot inside these limits with the hold spot's jaw angle.
 # Raphael, 20 Dec 2:39 PM: fewer fences. These are only an outer fence now. What stops a
 # move is the arm itself: every pose is asked of it first.
-FORWARD_LIMITS_MM = (120, 360)  # "further" stops at the first, "closer to me" at the second
-HEIGHT_LIMITS_MM = (30, 220)  # "lower" stops at the first, "higher" at the second
+# 2:56 PM: "fully extended" went 20 mm and hit the old 360 mm fence, so the fence is now past
+# what the arm can reach, and the arm's own answer decides.
+FORWARD_LIMITS_MM = (100, 460)  # "further" stops at the first, "closer to me" at the second
+HEIGHT_LIMITS_MM = (20, 320)  # "lower" stops at the first, "higher" at the second
 PUT_DOWN_HEIGHT_MM = 60  # the jaws let go this high over the bench, and nowhere else
 PUT_DOWN_STAGE_MM = 25  # the board goes down in stages, so it travels straight down
 
@@ -55,7 +57,7 @@ ACTIONS = ("grip", "release", "put_down", *STEPS, *SIDEWAYS)  # what act() can d
 # to how far the jaws point below level. A roll of +90 ran at 2:41 PM.
 JOINTS = {"swing": (0, 90, -1), "tilt": (3, 45, -1), "roll": (4, 180, 1)}
 # Where go() may send the jaws, in mm: forward of the base, to its left, above the bench.
-REACH_LIMITS_MM = ((120, 360), (-220, 220), (10, 220))
+REACH_LIMITS_MM = ((100, 460), (-320, 320), (10, 320))
 # The few phrases the arm knows with no GPT: for typing, and for when GPT can't be reached.
 # The app doesn't lean on these. It asks GPT what the engineer means, in any words.
 PHRASES = {
@@ -298,8 +300,9 @@ class Holder:
             raise Problem(
                 f"the arm won't go any {direction}. Its limits are {low} to {high} mm {what}"
             )
-        # The whole way if the arm can, else half of it, else one step.
-        for far in dict.fromkeys([reach, value + (reach - value) / 2, value + sign * STEP_MM]):
+        # As far as the arm can of what was asked: the whole way, then less, then one step.
+        tries = [value + (reach - value) * part for part in (1, 0.8, 0.6, 0.4, 0.2)]
+        for far in dict.fromkeys([*tries, value + sign * STEP_MM]):
             target = [far, y, z] if forward else [x, y, far]
             goal = {"position_mm": target, "orientation": self.orientation}
             [answer] = await self._reach([goal])
