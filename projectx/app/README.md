@@ -29,17 +29,17 @@ Tried at 2:05 PM with saved simulator frames and `gpt-6.3-astra`: the pictures a
 
 | The engineer says | What happens |
 | --- | --- |
-| A fixed move, in any words: "grab it", "bring it down a bit", "more to the left", "towards me two centimetres" | GPT (`gpt-6.3-astra`) reads the phrase and picks one of the `hold` lane's actions: grip, release, put down, closer, further, left, right, lower, higher, with a number of 10 mm steps |
+| A fixed move, in any words: "grab it", "bring it down a bit", "more to the left", "towards me two centimetres" | GPT (`gpt-6.3-astra`) reads the phrase and picks one of the `hold` lane's actions: grip, release, put down, closer, further, left, right, lower, higher, with a distance in mm that GPT chooses (Raphael, 2:39 PM), done as one move |
 | "Let go", "release", "I've got it" | The jaws open where they are, into the engineer's hand. Raphael's decision, 2:27 PM |
 | "Put it down", "set it down" | The arm lowers the thing to the bench, opens the jaws and goes back to the hold spot |
 | Anything else for the arm: "pick up the marker", "pass me the screwdriver", "get out of the way" | GPT writes the whole move as a short script in one reply, and the arm runs it line by line. See below |
-| "Check for me", "is it OK" | The top-down camera's newest picture goes to the `checks` lane, and the verdict shows on the page. Wired, not tried on a real board |
+| "I'm done", "check for me", "is it OK" | The arm lifts what it holds as high as it can under the top-down camera, the picture goes to the `checks` lane, the verdict shows on the page, and the arm brings the board back. If the check says the solder side faces away, the arm turns the board over and looks again. Ran on the real arm at 2:43 PM, without the turn-over |
 | The word "stop", anywhere | `holder.stop()` at once, with no wait for GPT, even while a move runs. Queued phrases are dropped |
 | Another way to say stop, such as "hold on, don't move" | GPT reads it as stop and the arm freezes as soon as GPT answers |
 | Something no small arm can do, such as "solder this" | GPT says so in one sentence on the page |
 | Talk that isn't for the arm | GPT answers "none" and nothing moves |
 | "Jarvis, jerk it a little" | The easter egg in `easter.py`: the jaws bob up and down |
-| "arm, ..." such as "arm, show me the board" | The older way: GPT drives the arm turn by turn through the `agent` lane. Slow, and it never finished a move on the real arm |
+| "arm, ..." such as "arm, show me the board" | The older way: GPT drives the arm turn by turn through the `agent` lane. Slow, and it never finished a move on the real arm. With something in the jaws it goes to the script |
 
 ### The one-shot script
 
@@ -54,7 +54,7 @@ go(324, 103, 119)
 say("I picked up the marker.")
 ```
 
-`App.script()` runs them through the `hold` lane, so every `go()` is asked of the arm first and runs at the hold lane's speed cap. `open()` and `put_down()` on a held thing both lower it to the bench first: a script never lets go in the air. A line the arm can't run ends the script, and GPT explains on the page.
+`App.script()` runs them through the `hold` lane, so every `go()` is asked of the arm first and runs at the hold lane's speed cap. Since 2:37 PM `open()` opens the jaws where they are, and `put_down()` lowers to the bench first. `roll(d)`, `tilt(d)` and `swing(d)` turn one joint each: the wrist's roll, the wrist's pitch and the base. A line the arm can't run ends the script, and GPT explains on the page.
 
 What the real arm did with it on 20 Dec, with the iPhone above the bench:
 
@@ -66,11 +66,16 @@ What the real arm did with it on 20 Dec, with the iPhone above the bench:
 | 2:25 PM | "Hold the screwdriver", held between the jaws | `close()`. The jaws gripped it |
 | 2:25 PM | "Move the screwdriver to the left" | `go(300, 70, 160)`, with the screwdriver in the jaws |
 | 2:26 PM | "Pass me the screwdriver" | `go(295, -100, 120)` |
+| 2:35 PM | "Pick up the screwdriver", three times | Twice GPT wrote only `say("Please place the screwdriver on the bench and move your hand clear.")`. The third time, six lines in 4.4 s: the arm went to x 248, y -106, down to 15 mm and closed on nothing. The phone's stand had been nudged, so the fixed picture scale was off (about 60 mm, judged from the picture) |
+| 2:36 PM | "Okay, give me the screwdriver", with it in the jaws | GPT wrote only `say("I can put the screwdriver on the bench, but I can't release it into your hand.")`. Its instructions forbade letting go off the bench. Changed at 2:37 PM |
+| 2:41 PM | "Point the component to where my fingers are pointing to" | `say("I can't point the component back toward the arm's base.")`. Nothing moved |
+| 2:41 PM | "Rotate the component", with it in the jaws | `roll(90)` in 3.0 s. The wrist turned a quarter turn with the component held (the joint read -78 before and +12 after). The first turn on the real arm |
 
 What we learned:
 
-- **The jaws close sideways**, across the line from the arm's base to the jaws. A long thing is gripped only if it points along that line. GPT is told to ask the engineer to turn it.
-- **GPT finds a thing from the picture to within about 10 mm** with the scale in `PICTURE`: 1.4 pixels to a mm, measured from the marker pick-up. It holds only while the phone stays where it was at 2:23 PM. Move the phone and the numbers in `PICTURE` are wrong.
+- **The jaws close sideways**, across the line from the arm's base to the jaws. A long thing is gripped only if it points along that line. GPT was told to ask the engineer to turn it. That made it refuse too often, so since 2:32 PM it tries anyway, at the thinnest part.
+- **A fixed picture-to-mm scale breaks when the phone moves.** With 1.4 pixels to a mm, measured from the marker pick-up, GPT found things to within about 10 mm. The stand was nudged at about 2:30 PM and the 2:35 PM pick-up missed. Since 2:36 PM GPT measures from the jaws in each picture, which it can see and whose place it is told. No pick-up has been tried since.
+- **GPT refused plain requests** until its instructions said to act: "give me the screwdriver", "pick up the screwdriver" with a hand in the picture. Raphael at 2:37 PM: "why is gpt rejecting simple safe requests?" It is now told that the engineer is watching, the arm is slow and "stop" freezes it, and to do the nearest thing it can when it can't do a request exactly.
 - A script takes 3 to 6 s to write. The first one of a run took 13 s.
 - GPT does not look again after the script. It can't tell whether the jaws hold the thing, beyond the jaws stopping short.
 - With no top-down picture (the app was started with the arm's own camera), GPT is told it can't see the bench and only does moves that need no picture.
@@ -81,7 +86,35 @@ GPT chooses among those actions and lines. Every move is still one the `hold` la
 
 **Tried and taken out, 2:10 to 2:16 PM:** sending both camera pictures to GPT with every phrase (`views.py`), and reading the arm's own camera twice a second for the page. Each phrase got slower, GPT read "hold the component" as a free task, and Raphael asked for the first-person view to go. The page shows the top-down camera only.
 
-After a command fails, the phrases queued behind it are dropped. When the phrases end (a `VOICE_FILE` recording runs out), the app finishes what was asked before it quits. When the jaws hold a board, GPT gets nothing: the page says to put the board down first. A failed GPT run shows GPT's own reason. A `Problem` from the arm, a camera or the mic goes through GPT first, and if GPT can't be reached the plain reason shows.
+After a command fails, the phrases queued behind it are dropped. When the phrases end (a `VOICE_FILE` recording runs out), the app finishes what was asked before it quits. A failed GPT run shows GPT's own reason. A `Problem` from the arm, a camera or the mic goes through GPT first, and if GPT can't be reached the plain reason shows.
+
+### The real-arm test, 2:33 to 2:44 PM
+
+Raphael spoke at the arm, with the iPhone above the bench. Two runs: 39 phrases heard and 15 ignored as talk, then 29 heard and 16 ignored. The table has the fixed moves and the check. The script lines are in the table above.
+
+| Time | Said | GPT read it as | What happened |
+| --- | --- | --- | --- |
+| 2:34 PM | "Okay, hold the component" | hold it | Gripped |
+| 2:34 PM | "Okay, move it to the left. Get it out of the way of my hand." | left | 10 mm. Too little |
+| 2:34 PM | "Ah, let go, let go" | let go | The jaws opened where they were |
+| 2:36 PM | "Hold this component", nothing between the jaws | hold it | Closed on nothing, opened again, and GPT said so on the page |
+| 2:38 PM | "Move it more, move it more to my head" (hand) | closer x 2 | 20 mm closer |
+| 2:39 PM | "Move up then, CM" (ten cm) | higher x 10 | 100 mm higher, in ten steps |
+| 2:40 PM | "Move it to the right" | right 40 mm | 40 mm in one move. From here GPT picks the distance |
+| 2:41 PM | "To the right for about 120 mm" | right 120 mm | 120 mm in one move |
+| 2:41 PM | "Okay, move it up 10 cm" | higher 100 mm | 60 mm: it stopped at the 220 mm fence |
+| 2:42 PM | "Okay, put the component down", after the quarter turn | put it down | Lowered, let go, back to the hold spot |
+| 2:43 PM | "Wait, I'm done. Inspect the component." | stop | The arm froze: "Wait" read as stop |
+| 2:43 PM | "Inspect the component. I'm done." | check the joints | The arm lifted the board to 220 mm, the check answered in 3 s: UNCLEAR, the solder side isn't facing the camera. The arm brought the board back |
+
+Changed after this test, and not yet run on the real arm:
+
+- "Wait," or "Okay," that only opens a longer request no longer reads as stop.
+- When the check says the solder side faces away, the arm turns the board over (`holder.flip()`, a half turn of the wrist), looks again and turns it back.
+- `swing()` and `tilt()` had their directions worked out from the arm's joint readings: a positive swing goes to the arm's left, a positive tilt tips the jaws up. Neither has run. `roll()` has.
+- The speech model gets the bench's words as hints ("let go", "my hand", "screwdriver"), and GPT is told that "head" is usually "hand".
+
+Still true: at 1280 x 720 from above, a solder joint is a few pixels wide, so expect UNCLEAR from the check even with the right side up.
 
 ## What other lanes may call
 

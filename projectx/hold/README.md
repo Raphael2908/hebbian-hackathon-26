@@ -83,6 +83,11 @@ First runs on the real arm, 20 Dec, through RUA Cloud with `./scripts/real_arm.s
 | 2:23 PM | GPT's script for "pick up the marker": `go()` to x 324, y 103, down to 15 mm, close, up | Worked. The jaws stopped on the marker at an opening of 0.25 and lifted it |
 | 2:24 PM | "Closer to me" at y 101, and again at y 80 with a screwdriver held | Refused: off the centre line the arm can't keep one jaw angle. Fixed at 2:27 PM: a step that can't keep the angle takes the angle the arm can hold at the new spot |
 | 2:26 PM | "Put it down" at y -100, after a pick-up at 15 mm | Worked: straight down, jaws open, back to the hold spot |
+| 2:34 PM | "Let go" with a component held | The jaws opened where they were (`open_jaws()`) |
+| 2:41 PM | 120 mm to the right in one move, then 100 mm up asked from 160 mm | Worked. The move up went 60 mm and stopped at the 220 mm fence |
+| 2:41 PM | `turn("roll", 90)` with a component held: a joints goal in `run_job` | Worked. The wrist's roll read -78 before and +12 after |
+| 2:42 PM | "Put it down" after that turn | Worked: the lane read the jaw angle back from the arm, lowered, let go and went back to the hold spot |
+| 2:43 PM | `go()` over the hold spot as high as the arm reaches, for the check | Reached 220 mm with a board held, and came back |
 
 - **Expect about 1 mm of error on a small move.** After the 10 mm move the arm went home and ended 1.3 mm from where it started. The error adds up: after three runs it rested 3 mm from where it began.
 - **At the hold spot the arm sits about 10 mm low.** Steps are 10 mm from where it was sent, so they stay even, but every height is about 10 mm under the number. The put-down lets go at about 50 mm, not 60.
