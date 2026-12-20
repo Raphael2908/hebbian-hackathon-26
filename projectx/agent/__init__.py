@@ -10,6 +10,8 @@ Other lanes may call:
 Both return a Result(outcome, reason). They raise Problem when the run can't start,
 such as a missing key or a camera that isn't streaming.
 
+    async with arm_session() as (client, arm_name):        the arm alone: no GPT, no cameras
+
 CAMERA_OVERHEAD=laptop (or laptop:NAME) takes the overhead view from a USB camera on
 this laptop through projectx.camera, since RUA only sees cameras on the arm's own
 computer. GPT gets a fresh frame from it wherever it gets RUA's images.
@@ -19,7 +21,7 @@ import asyncio
 import base64
 import json
 import os
-from collections.abc import AsyncGenerator, Callable, Mapping, Sequence
+from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping, Sequence
 from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
 from urllib.parse import urlsplit
@@ -407,10 +409,16 @@ def _explain(error: Exception, host: str | None) -> str:
 
 
 @asynccontextmanager
-async def connect(
-    *, real_arm: bool = False, record: bool | None = None, say: Callable[[str], None] = print
-) -> AsyncGenerator[Bench]:
-    """Connect to the arm and enable it. On the way out, send it home and power it off.
+async def arm_session(
+    *,
+    real_arm: bool = False,
+    record: bool | None = None,
+    say: Callable[[str], None] = print,
+    before_enable: Callable[[RuaClient], Awaitable[None]] | None = None,
+) -> AsyncGenerator[tuple[RuaClient, str]]:
+    """Connect to the arm and enable it, with no GPT and no cameras. Gives (client, arm name).
+
+    On the way out, it sends the arm home and powers it off.
 
     A real arm needs real_arm=True. The server says which it is: only our simulator
     reports a robot named "...mujoco". A tunnel to the Raspberry Pi puts the real arm
@@ -418,34 +426,17 @@ async def connect(
 
     RUA records the session unless record is False. Left as None, it records a real
     arm and not the simulator, which can't record.
+
+    before_enable runs once the server has answered and before the arm gets power. Use
+    it for a check that should stop the run early, and raise Problem from it.
     """
     load_environment()
-    if not os.environ.get("OPENAI_API_KEY"):
-        raise Problem("OPENAI_API_KEY is not set. Put the team's key in .env.")
-    overhead, wrist = os.environ.get("CAMERA_OVERHEAD"), os.environ.get("CAMERA_WRIST")
-    if not overhead or not wrist:
-        raise Problem(
-            "CAMERA_OVERHEAD and CAMERA_WRIST must both be set in .env. "
-            "See the camera names with: uv run rua camera list"
-        )
     url = os.environ.get("RUA_API_URL") or LOCAL_API
     host = urlsplit(url).hostname
     if host not in LOCAL_HOSTS and not real_arm:
         raise Problem(f"{host} is a real arm. {NEEDS_A_WATCHER}")
-    model = os.environ.get("OPENAI_MODEL") or DEFAULT_MODEL
-    laptop_match = _laptop_match(overhead)
     try:
         async with AsyncExitStack() as stack:
-            laptop = None
-            if laptop_match is not None:
-                # Open the laptop's camera first, so a missing camera stops us before the arm.
-                laptop = LaptopCamera(laptop_match)
-                try:
-                    await asyncio.to_thread(laptop.start)
-                except CameraError as error:
-                    raise Problem(f"the overhead camera on this laptop can't be used: {error}")
-                stack.callback(laptop.close)
-                overhead = "overhead"  # the name GPT sees for it
             try:
                 client = await stack.enter_async_context(
                     RuaClient(bearer_token=os.environ.get("RUA_API_TOKEN") or None)
@@ -457,15 +448,8 @@ async def connect(
                         f"the server at {host} drives a real arm ({robot_name}), not our "
                         f"simulator. {NEEDS_A_WATCHER}"
                     )
-                streaming = await client.camera_names()
-                in_rua = [wrist] if laptop else [overhead, wrist]
-                missing = [name for name in in_rua if name not in streaming]
-                if missing:
-                    raise Problem(
-                        f"camera {' and '.join(missing)} is not streaming "
-                        f"(streaming now: {', '.join(streaming) or 'none'}). "
-                        "For a phone, run: uv run scripts/phone_camera.py NAME"
-                    )
+                if before_enable is not None:
+                    await before_enable(client)
                 arm_name = await client.resolve_arm_name()
                 await stack.enter_async_context(
                     client.session(record=not simulated if record is None else record)
@@ -480,15 +464,66 @@ async def connect(
             except Exception as error:
                 raise Problem(_explain(error, host)) from error
             kind = "the simulator" if simulated else f"a REAL arm ({robot_name})"
-            say(f"connected to {kind}: arm {arm_name} at {host}, using {model}")
-            if laptop:
-                say(f"overhead camera: {laptop.name}, on this laptop")
+            say(f"connected to {kind}: arm {arm_name} at {host}")
             try:
-                yield Bench(client, arm_name, overhead, wrist, model, laptop)
+                yield client, arm_name
             finally:
                 await _park(arm, say)
     except ConnectionError as error:
         raise Problem(f"lost the connection to the arm's server at {host} ({error})")
+
+
+@asynccontextmanager
+async def connect(
+    *, real_arm: bool = False, record: bool | None = None, say: Callable[[str], None] = print
+) -> AsyncGenerator[Bench]:
+    """Connect to the arm for GPT and enable it. On the way out, send it home and power it off.
+
+    This is arm_session() plus what GPT needs: the OpenAI key and both cameras.
+    """
+    load_environment()
+    if not os.environ.get("OPENAI_API_KEY"):
+        raise Problem("OPENAI_API_KEY is not set. Put the team's key in .env.")
+    overhead, wrist = os.environ.get("CAMERA_OVERHEAD"), os.environ.get("CAMERA_WRIST")
+    if not overhead or not wrist:
+        raise Problem(
+            "CAMERA_OVERHEAD and CAMERA_WRIST must both be set in .env. "
+            "See the camera names with: uv run rua camera list"
+        )
+    model = os.environ.get("OPENAI_MODEL") or DEFAULT_MODEL
+    laptop_match = _laptop_match(overhead)
+    async with AsyncExitStack() as stack:
+        laptop = None
+        if laptop_match is not None:
+            # Open the laptop's camera first, so a missing camera stops us before the arm.
+            laptop = LaptopCamera(laptop_match)
+            try:
+                await asyncio.to_thread(laptop.start)
+            except CameraError as error:
+                raise Problem(f"the overhead camera on this laptop can't be used: {error}")
+            stack.callback(laptop.close)
+            overhead = "overhead"  # the name GPT sees for it
+        in_rua = [wrist] if laptop else [overhead, wrist]
+
+        async def cameras_are_streaming(client: RuaClient) -> None:
+            streaming = await client.camera_names()
+            missing = [name for name in in_rua if name not in streaming]
+            if missing:
+                raise Problem(
+                    f"camera {' and '.join(missing)} is not streaming "
+                    f"(streaming now: {', '.join(streaming) or 'none'}). "
+                    "For a phone, run: uv run scripts/phone_camera.py NAME"
+                )
+
+        client, arm_name = await stack.enter_async_context(
+            arm_session(
+                real_arm=real_arm, record=record, say=say, before_enable=cameras_are_streaming
+            )
+        )
+        say(f"GPT model: {model}")
+        if laptop:
+            say(f"overhead camera: {laptop.name}, on this laptop")
+        yield Bench(client, arm_name, overhead, wrist, model, laptop)
 
 
 async def run(

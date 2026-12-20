@@ -19,6 +19,7 @@ async with connect() as bench:  # several requests in one sitting
 - `say` is called with one line of text for every step, so the caller can show progress.
 - `Problem` is raised when a run can't start: no OpenAI key, a camera that isn't streaming, or a real arm without `real_arm=True`.
 - `connect()` enables the arm. On the way out it sends the arm home and powers it off.
+- `arm_session()` is the same connection without GPT: it checks for a real arm, enables the arm, gives `(client, arm_name)` and parks the arm on the way out. It needs no OpenAI key and no cameras. The `hold` lane uses it.
 
 ## Run it alone
 

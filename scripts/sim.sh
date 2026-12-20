@@ -2,8 +2,12 @@
 # Start a simulated SO-101 (RUA server + MuJoCo) on http://127.0.0.1:8792.
 # Press Ctrl-C to stop both. See "Simulator" in README.md for what to install first.
 #
-#   ./scripts/sim.sh            uses the RUA checkout at ../rua
-#   RUA_CHECKOUT=/path ./scripts/sim.sh
+#   ./scripts/sim.sh            the arm on an empty floor (RUA's own scene)
+#   ./scripts/sim.sh bench      our bench: adds a holder and a part for the arm to hold
+#   RUA_CHECKOUT=/path ./scripts/sim.sh     if the RUA checkout isn't at ../rua
+#
+# The bench scene is scripts/sim_bench.xml. It writes the part's position to
+# SIM_DIR/part.json, and scripts/sim_bench.py says how to push on the part.
 #
 # RUA's own simulator guide (docs/simulation.md) is out of date in v0.2.7 and
 # v0.3.0: the server refuses the example server.json. This script writes the
@@ -14,8 +18,11 @@ RUA_VERSION="v0.3.0"   # keep in step with hebbian-rua in pyproject.toml
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 RUA_CHECKOUT="${RUA_CHECKOUT:-$(dirname "$REPO_ROOT")/rua}"
 SIM_DIR="${SIM_DIR:-/tmp/projectx-sim}"   # keep short: it holds a Unix socket
+SCENE="${1:-plain}"
 
 fail() { echo "sim.sh: $*" >&2; exit 1; }
+
+case "$SCENE" in plain|bench) ;; *) fail "unknown scene '$SCENE'. Use: ./scripts/sim.sh [bench]" ;; esac
 
 [ -d "$RUA_CHECKOUT/.git" ] || fail "No RUA checkout at $RUA_CHECKOUT.
   git clone --branch $RUA_VERSION https://github.com/Hebbian-Robotics/rua.git \"$RUA_CHECKOUT\""
@@ -80,4 +87,10 @@ done
 echo "sim.sh: server is up (log: $SIM_DIR/server.log). Starting MuJoCo."
 echo "sim.sh: ready when 'uv run rua state' shows measured joints. Cameras: sim_overview, sim_wrist."
 echo "sim.sh: press Ctrl-C to stop."
-uv run --locked python examples/mujoco_sim/run.py --socket-directory "$SIM_DIR/work"
+if [ "$SCENE" = "bench" ]; then
+  echo "sim.sh: bench scene. The part's position is in $SIM_DIR/part.json."
+  RUA_SIM_FIXTURE="$RUA_CHECKOUT/examples/mujoco_sim" \
+    uv run --locked python "$REPO_ROOT/scripts/sim_bench.py" --socket-directory "$SIM_DIR/work"
+else
+  uv run --locked python examples/mujoco_sim/run.py --socket-directory "$SIM_DIR/work"
+fi

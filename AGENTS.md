@@ -39,6 +39,7 @@ These lanes are a suggestion taken from the planned loop. The team can change th
 | `checks` | The domain check on a camera image, such as a solder joint | No. Use frames saved in `fixtures/` |
 | `app` | Wires the lanes into the demo and shows results on screen | Yes, for the full run |
 | `camera` | Reads the USB camera plugged into this laptop and hands its frames to the agent | No |
+| `hold` | The arm grips a part the engineer hands it and holds it still for soldering. No GPT | Yes, or the simulator |
 
 ### Shared files
 
@@ -75,6 +76,8 @@ Python is managed by [uv](https://docs.astral.sh/uv/). `README.md` has the full 
 | Give a second agent on this laptop its own copy | `./scripts/worktree.sh NAME` |
 | Check the SDK, the OpenAI key and the arm connection | `uv run scripts/check_env.py` |
 | Start a simulated arm (needs a RUA checkout at `../rua`) | `./scripts/sim.sh` |
+| Start it with our bench: a holder and a part the arm can grip | `./scripts/sim.sh bench` |
+| Try the hold on the bench simulator, and measure it | `uv run python -m projectx.hold --sim-part` |
 | Run RUA's command-line tool | `uv run rua ...` |
 | Read the arm's state without moving it | `uv run rua state` |
 | Compare our SDK version with the server's | `uv run rua version --check-server` |
@@ -105,6 +108,7 @@ A voice-controlled SO-101 arm for hardware and electronics engineers at their be
 4. **Check:** GPT looks again through the cameras, confirms the step worked and retries if it didn't.
 
 In scope: a "check my joints" run on a staged board, a "show me closer" camera mode, and fetching 2 or 3 known tools from fixed holders to a tray.
+Added on 20 Dec: the arm as a third hand. The engineer puts a part in the jaws at a fixed hold spot, and the arm holds it still while the engineer solders (the `hold` lane). The arm must not move while it holds a part.
 Out of scope: finding any item on a messy desk, handing items to a person, tracking the iron tip live, soldering next to the moving arm, and checking joints under chips.
 
 Two things are still open: the main demo task, and the one sentence on what we add on top of RUA. Don't build what RUA already does:
@@ -123,7 +127,7 @@ Our add-on is the domain check, such as knowing what a good solder joint looks l
 - **Layers:** our GPT agent plans. The RUA runtime checks and runs "jobs" (ordered steps) against live arm feedback. The motor controller moves the arm. Each run can be recorded (MCAP) and replayed in RUA's browser viewer.
 - **Sessions:** connect before enabling an arm or moving it, and disable the arm and disconnect when done. In Python that's `async with RuaClient() as client, client.session():`. Sessions are recorded unless you pass `record=False`.
 - **Real arm:** it is plugged into a Raspberry Pi that runs RUA for it. RUA's server only takes calls from its own computer, so we reach it through Hebbian RUA Cloud, or through `./scripts/pi_tunnel.sh` if we have a login for the Pi. `README.md` has both. For the cloud, the `rua` command remembers the sign-in, but the SDK needs `RUA_API_URL`, `RUA_ROBOT` and `RUA_API_TOKEN`.
-- **No arm:** `./scripts/sim.sh` starts a simulated SO-101 at `http://127.0.0.1:8792`, the default when `RUA_API_URL` isn't set. Its cameras are `sim_overview` and `sim_wrist`.
+- **No arm:** `./scripts/sim.sh` starts a simulated SO-101 at `http://127.0.0.1:8792`, the default when `RUA_API_URL` isn't set. Its cameras are `sim_overview` and `sim_wrist`. `./scripts/sim.sh bench` adds a holder and a 20 mm part (`scripts/sim_bench.xml`), since RUA's own scene has nothing to grip.
 - **Simulator or real arm?** A tunnel to the Pi puts the real arm at the simulator's address, so the address doesn't tell. `uv run scripts/check_env.py` says which one is there. `projectx.agent` asks the server too, and refuses a real arm without `--real-arm`.
 - **Reference agent:** `examples/python/agent_quickstart.py` in the RUA repo. It takes `--provider openai` and one `--camera` flag per camera, and defaults to the model `gpt-6.3-astra`.
 

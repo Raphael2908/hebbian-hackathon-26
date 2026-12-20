@@ -180,6 +180,8 @@ The simulator is a virtual SO-101 with an overview camera and a wrist camera. Us
 
 With no `RUA_API_URL` set, the `rua` command and the SDK both use the simulator at `http://127.0.0.1:8792`. Its cameras are named `sim_overview` and `sim_wrist`. Don't follow RUA's own simulator guide for v0.3.0: its example config is out of date and the server refuses it. `scripts/sim.sh` writes a config that works.
 
+RUA's simulated scene is empty apart from the arm. `./scripts/sim.sh bench` starts it with our bench, which adds a holder and a small part the arm can grip. Then `uv run python -m projectx.hold --sim-part` runs the "arm holds the part while you solder" flow and measures how still the part stays. `projectx/hold/README.md` has the details.
+
 To watch RUA's example agent drive the simulated arm, run this from the RUA checkout with your OpenAI key in `../rua/.env`:
 
 ```sh

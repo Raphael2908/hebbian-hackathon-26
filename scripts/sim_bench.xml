@@ -1,0 +1,48 @@
+<!-- Our bench for the simulator: RUA's floor, light and sky (from its
+     examples/mujoco_sim/environment.xml), plus a holder and a part for the arm to hold.
+     The arm's base is at the origin. +X is forward, +Y is left, +Z is up. Sizes are in
+     metres, and a box's "size" is half of each side. -->
+<mujoco model="server">
+  <!-- Without this, MuJoCo's soft contacts let a gripped part creep out of the jaws at
+       about 0.25 mm a second, which a real grip doesn't do. -->
+  <option noslip_iterations="5"/>
+
+  <visual>
+    <headlight diffuse="0.6 0.6 0.6" ambient="0.3 0.3 0.3" specular="0 0 0"/>
+    <rgba haze="0.15 0.25 0.35 1"/>
+    <global azimuth="160" elevation="-20"/>
+  </visual>
+
+  <asset>
+    <texture type="skybox" builtin="gradient" rgb1="0.3 0.5 0.7" rgb2="0 0 0" width="512" height="3072"/>
+    <texture type="2d" name="floor" builtin="checker" mark="edge" rgb1="0.2 0.3 0.4" rgb2="0.1 0.2 0.3"
+      markrgb="0.8 0.8 0.8" width="300" height="300"/>
+    <material name="floor" texture="floor" texuniform="true" texrepeat="5 5" reflectance="0.2"/>
+  </asset>
+
+  <worldbody>
+    <light pos="0 0 3.5" dir="0 0 -1" directional="true"/>
+    <geom name="floor" size="0 0 0.05" type="plane" material="floor"/>
+
+    <!-- The holder: a fixed stand, 50 x 50 mm and 40 mm tall, 220 mm in front of the base. -->
+    <geom name="holder" type="box" pos="0.22 0 0.02" size="0.025 0.025 0.02" rgba="0.35 0.35 0.38 1"/>
+
+    <!-- The part: 20 x 20 mm, 40 mm tall, 15 g. It stands on the holder and is free to move. -->
+    <body name="part" pos="0.22 0 0.0605">
+      <freejoint name="part"/>
+      <geom name="part" type="box" size="0.01 0.01 0.02" mass="0.015" rgba="0.05 0.55 0.25 1"
+        friction="1.2 0.02 0.001" condim="4"/>
+    </body>
+
+    <!-- The engineer's hand: an invisible point that can carry the part to the jaws and
+         let go. scripts/sim_bench.py moves it. It starts where the part starts, so the
+         weld below holds the part exactly at the hand. -->
+    <body name="hand" mocap="true" pos="0.22 0 0.0605">
+      <geom type="sphere" size="0.003" contype="0" conaffinity="0" rgba="0 0 0 0"/>
+    </body>
+  </worldbody>
+
+  <equality>
+    <weld name="hand_holds_part" body1="hand" body2="part" active="false"/>
+  </equality>
+</mujoco>
