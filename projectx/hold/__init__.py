@@ -48,8 +48,11 @@ PUT_DOWN_STAGE_MM = 25  # the board goes down in stages, so it travels straight 
 STEPS = {"closer": (-1, 0), "further": (1, 0), "lower": (0, -1), "higher": (0, 1)}
 SIDEWAYS = {"left": 1, "right": -1}
 ACTIONS = ("grip", "release", "put_down", *STEPS, *SIDEWAYS)  # what act() can do
-# turn() moves one joint: which one, and the most one call may turn it, in degrees.
-JOINTS = {"swing": (0, 45), "tilt": (3, 30), "roll": (4, 90)}
+# turn() moves one joint: which one, the most one call may turn it in degrees, and the sign
+# that makes a positive swing go to the arm's left and a positive tilt go up. Read off the
+# real arm on 20 Dec: at y -197 mm the base joint read +39, and the three pitch joints add up
+# to how far the jaws point below level. A roll of +90 ran at 2:41 PM.
+JOINTS = {"swing": (0, 90, -1), "tilt": (3, 45, -1), "roll": (4, 180, 1)}
 # Where go() may send the jaws, in mm: forward of the base, to its left, above the bench.
 REACH_LIMITS_MM = ((120, 360), (-220, 220), (10, 220))
 # The few phrases the arm knows with no GPT: for typing, and for when GPT can't be reached.
@@ -239,15 +242,24 @@ class Holder:
         RUA checks the joint's limits, the arm's own body and the bench. Nothing here knows
         what else is on the bench.
         """
-        index, most = JOINTS[joint]
+        index, most, sign = JOINTS[joint]
         if abs(degrees) > most:
             raise Problem(f"one {joint} is {most} degrees at most")
-        text = (await self.robot.observe()).text
-        arm = json.loads(text[text.index("{") : text.rindex("}") + 1])["arms"][0]
-        joints = list(arm["measured_joints_degrees"])
-        joints[index] += degrees
+        joints = await self._joints()
+        joints[index] += sign * degrees
         self.position = None  # read back afterwards, with the jaw angle the turn gave
         await self._job(f"{joint} {degrees:+.0f} degrees", [{"goal": {"joints_degrees": joints}}])
+
+    async def flip(self) -> float:
+        """Turn what the jaws hold upside down. Gives the degrees it turned: undo with minus that."""
+        degrees = 180.0 if (await self._joints())[4] < 0 else -180.0
+        await self.turn("roll", degrees)
+        return degrees
+
+    async def _joints(self) -> list[float]:
+        text = (await self.robot.observe()).text
+        arm = json.loads(text[text.index("{") : text.rindex("}") + 1])["arms"][0]
+        return list(arm["measured_joints_degrees"])
 
     async def step(self, direction: str, times: int = 1) -> float:
         """Move the jaws closer (to the engineer), further, lower or higher, in one move.

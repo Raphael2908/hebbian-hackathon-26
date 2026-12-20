@@ -70,7 +70,8 @@ left D - move it D mm to the engineer's left
 right D - move it D mm to the engineer's right
 lower D - move it D mm down
 higher D - move it D mm up
-stop - freeze at once (wait, hold on, don't move, freeze, careful)
+stop - freeze at once (stop, hold on, don't move, freeze, careful), when that is what they \
+mean. "Wait," or "Okay," that only opens a longer request is filler: read the rest
 check - the engineer has finished soldering, or asks for a check: show the board to the \
 camera and check its solder joints (I am done, I'm finished, that's it, check for me, is it \
 OK, how do the joints look)
@@ -137,10 +138,10 @@ hand
 close()         close the jaws on what is between them
 go(x, y, z)     move the jaws to that point, in mm
 put_down()      lower what the jaws hold to the bench, let go, and go back to the hold spot
-roll(d)         turn the jaws d degrees about the line they point along, 90 at most either \
-way. It turns what they hold
-tilt(d)         tip the jaws up or down by d degrees, 30 at most either way
-swing(d)        turn the whole arm about its base by d degrees, 45 at most, positive to its left
+roll(d)         turn the jaws d degrees about the line they point along, 180 at most \
+either way. It turns what they hold: 180 turns it upside down
+tilt(d)         tip the jaws up by d degrees, or down with a negative d, 45 at most
+swing(d)        turn the whole arm about its base by d degrees, 90 at most, positive to its left
 say("...")      one short sentence for the engineer, on the screen
 
 The frame: x is forward from the arm's base, y is to the arm's left, z is up from the bench. \
@@ -164,9 +165,10 @@ that the jaws hold that thing, unless the picture clearly shows it lying on the 
 
 The speech model mishears in the noisy hall: "head" is nearly always "hand", so "where \
 my head is" means the engineer's hand in the picture. Do what is asked. The engineer is watching, the arm is slow, and "stop" freezes it, so a \
-plain request to move, turn, hold, pass or let go is safe: write the lines for it. Write \
-only say("...") when the thing asked for is not in the picture, or when these lines truly \
-cannot do it. Eight lines at most."""
+plain request to move, turn, hold, pass or let go is safe: write the lines for it. When \
+the request can't be done exactly, do the nearest thing these lines can, and add a say() \
+telling what you did. Write only say("...") when the thing asked for is not in the picture, \
+or when nothing here comes near what was asked. Eight lines at most."""
 # GPT measures from the jaws in each picture, so the phone may move between runs. A fixed
 # pixel-to-mm formula found the marker at 2:23 PM and missed by 60 mm at 2:35 PM, after the
 # phone's stand had been nudged.
@@ -358,6 +360,7 @@ class App:
                 show(f"at x {went[0]:.0f}, y {went[1]:.0f}, z {went[2]:.0f}")
             elif name in ("roll", "tilt", "swing") and len(values) == 1:
                 await holder.turn(name, float(values[0]))
+                show(f"turned: {name} {float(values[0]):+.0f} degrees")
             elif name == "open":  # Raphael, 2:27 PM: the jaws may let go where they are
                 await holder.open_jaws()
             elif name == "put_down":
@@ -371,8 +374,12 @@ class App:
                 raise Problem(f"GPT wrote a line the arm can't read: {line}")
 
     async def inspect(self) -> str:
-        """Lift what the jaws hold towards the top-down camera, check its joints, bring it back."""
-        holder, back = self.holder, None
+        """Lift what the jaws hold towards the top-down camera, check its joints, bring it back.
+
+        If the check says the solder side faces away, the arm turns the board over and
+        looks again.
+        """
+        holder, back, flipped = self.holder, None, 0.0
         if holder.gripping:
             back = list(await holder._where())
             x, y = (holder.spot or back)[:2]
@@ -381,13 +388,29 @@ class App:
             show(f"showing it to the camera, {went[2]:.0f} mm up")
             await asyncio.sleep(1.5)  # the camera's frames run a little behind the arm
         try:
-            jpeg = await self.picture()
-            if not jpeg:
-                raise Problem("the top-down camera gave no picture, so nothing was checked")
-            return await check_now(None, self.screen, photos=[jpeg])
+            verdict = await self.look()
+            if back and "turn the board over" in verdict and not self.stopped:
+                show(verdict)
+                try:
+                    flipped = await holder.flip()
+                except Problem as problem:
+                    show(f"could not turn the board over: {problem}")
+                    return verdict
+                show("turned the board over for the camera")
+                await asyncio.sleep(1.5)
+                verdict = await self.look()
+            return verdict
         finally:
             if back and not self.stopped:
+                if flipped:
+                    await holder.turn("roll", -flipped)
                 await holder.go(back, lifts=(0,))
+
+    async def look(self) -> str:
+        jpeg = await self.picture()
+        if not jpeg:
+            raise Problem("the top-down camera gave no picture, so nothing was checked")
+        return await check_now(None, self.screen, photos=[jpeg])
 
     def for_gpt_agent(self, text: str) -> str | None:
         """The request after the wake word, if the phrase starts with it."""
@@ -426,11 +449,8 @@ class App:
             request = self.for_gpt_agent(text)
             gripping = self.holder.gripping
             if request is not None:
-                if gripping:
-                    await self.warn(
-                        f'"{request}" is a job for GPT, and GPT never moves a held board. '
-                        "Put the board down first."
-                    )
+                if gripping and request:
+                    await self.script(request)
                 elif request:
                     await self.gpt_task(request)
                 return
