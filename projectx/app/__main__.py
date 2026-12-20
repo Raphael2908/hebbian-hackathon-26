@@ -28,12 +28,13 @@ from collections.abc import AsyncIterator
 from hebbian_rua.client.environment import load_environment
 
 from projectx.agent import DEFAULT_MODEL, Bench, Problem, connect
+from projectx.app.joint_check import check_now
 from projectx.app.screen import Screen
+from projectx.app.views import HOW_TO_LOOK, Views
 from projectx.hold import ACTIONS, Holder
 
 WAKE_WORD = "arm"  # a spoken phrase reaches GPT only when it starts with this word
 LISTENING = "Mic on, listening"
-LIVE_SECONDS = 0.5  # how often the page's bench picture is renewed
 EXPLAIN = """\
 You speak for a robot arm that holds a circuit board for an electronics engineer while they
 solder. Something went wrong. Tell the engineer in one short sentence, under 20 words, what
@@ -64,41 +65,55 @@ further N - move it N steps away from the engineer
 lower N - move it N steps down
 higher N - move it N steps up
 stop - freeze at once (wait, hold on, don't move, freeze, careful)
-unable - an instruction to the arm that is none of the above, such as moving left or right, \
-tilting, turning or fetching something
+check - check the solder joints on the board (check for me, is it OK, how do the joints \
+look)
+task - any other job for the arm, which it then works out with its cameras: grabbing, \
+fetching or picking up a thing on the bench ("grab the screwdriver"), moving left or right, \
+turning, pointing at or looking at something, tidying up
+unable - something no small arm can do, such as soldering or answering a question
 none - the phrase is not an instruction to the arm
 
 The arm can move with or without a board in its jaws.
 
 Answer with one line and nothing else: the action, then N for a move. N is 1 unless they ask \
-for more, and 5 at most. If you are not sure the phrase is an instruction to the arm, answer \
+for more, and 12 at most. If you are not sure the phrase is an instruction to the arm, answer \
 none."""
 SAID = {
     "grip": "hold it",
     "put_down": "put it down",
     "none": "not for the arm",
     "unable": "the arm can't do that",
+    "task": "GPT works it out",
+    "check": "check the joints",
 }
+SET_DOWN = (
+    "Set down what the jaws hold: lower it straight down until it rests on the bench, open the "
+    "jaws fully, then lift the open jaws 80 mm. Never let it fall from the air."
+)
 CAN_DO = "The arm can hold the board, put it down, and move it closer, further, lower or higher."
 
 
-async def intent(text: str, gripping: bool) -> tuple[str, int] | None:
+async def intent(text: str, gripping: bool, images=()) -> tuple[str, int] | None:
     """GPT works out what the engineer wants, in any words. None if GPT can't be reached."""
     from openai import AsyncOpenAI, OpenAIError
 
     model = os.environ.get("INTENT_MODEL") or os.environ.get("OPENAI_MODEL") or DEFAULT_MODEL
-    state = "The jaws hold a board." if gripping else "The jaws are open and empty."
+    state = "The jaws hold something." if gripping else "The jaws are open and empty."
+    content = [{"type": "input_text", "text": f'{state} The phrase: "{text}"'}, *images]
     try:
-        async with AsyncOpenAI(timeout=8) as openai:
+        async with AsyncOpenAI(timeout=10) as openai:
             response = await openai.responses.create(
-                model=model, instructions=INTENT, input=f'{state} The phrase: "{text}"'
+                model=model,
+                instructions=INTENT + ("\n\n" + HOW_TO_LOOK if images else ""),
+                input=[{"role": "user", "content": content}],
             )
     except OpenAIError:
         return None
     answer = re.sub(r"[^a-z0-9_]+", " ", response.output_text.lower()).split()
-    action = answer[0] if answer and answer[0] in (*ACTIONS, "stop", "unable") else "none"
+    known = (*ACTIONS, "stop", "unable", "task", "check")
+    action = answer[0] if answer and answer[0] in known else "none"
     times = int(answer[1]) if len(answer) > 1 and answer[1].isdigit() else 1
-    return action, max(1, min(times, 5))
+    return action, max(1, min(times, 12))
 
 
 async def explain(said: str, reason: str) -> str:
@@ -169,26 +184,22 @@ class App:
         self.hand = hand  # the bench simulator's stand-in hand, with --sim-part
         self.stopped = False  # "stop" was said during the current command
         self.gpt_running = False
+        self.gpt_holds = False  # GPT picked something up, so GPT also moves it and sets it down
+        self.views: Views | None = None  # both cameras, for the page and for GPT
         # Phrases said while the arm moves, each with GPT's reading of it on the way.
         self.waiting: asyncio.Queue[tuple[str, asyncio.Task | None]] = asyncio.Queue()
         self.running: asyncio.Task | None = None
 
     async def picture(self) -> bytes | None:
         """A frame from the bench camera: on this laptop, or in RUA (the simulator's overview)."""
+        if self.views and (jpeg := self.views.bench_jpeg()):
+            return jpeg
         try:
             if self.bench.laptop:
                 return await asyncio.to_thread(self.bench.laptop.snapshot)
             return (await self.bench.client.camera_jpeg(self.bench.overhead)).jpeg
         except Exception:
             return None  # no picture is better than no warning
-
-    async def watch(self) -> None:
-        """Keep the bench picture at the top of the page fresh."""
-        while True:
-            jpeg = await self.picture()
-            if jpeg:
-                self.screen.live(jpeg)
-            await asyncio.sleep(LIVE_SECONDS)
 
     async def warn(self, text: str) -> None:
         print(f"\nWARNING: {text}", flush=True)
@@ -206,6 +217,20 @@ class App:
         if result.outcome != "succeeded":
             await self.warn(result.reason)  # already a sentence from GPT
 
+    async def gpt_task(self, request: str) -> None:
+        """GPT drives the arm itself, for a request the fixed moves don't cover."""
+        try:
+            await self.ask_gpt(request)
+        finally:
+            with contextlib.suppress(Exception):
+                state = await self.bench.client.arm(self.bench.arm_name).state()
+                self.gpt_holds = state.gripper_opening < 0.8
+        if self.gpt_holds:
+            show('the jaws are closed on what GPT picked up. Say "let go" to have it set down')
+        else:
+            show("back to the hold spot with open jaws")
+            await self.holder.present()
+
     def for_gpt_agent(self, text: str) -> str | None:
         """The request after the wake word, if the phrase starts with it."""
         said = words(text)
@@ -215,7 +240,8 @@ class App:
 
     async def read(self, text: str) -> tuple[str, int] | None:
         """Ask GPT what the phrase means, as soon as it is heard. A stop acts at once."""
-        decided = await intent(text, self.holder.gripping)
+        images = self.views.images() if self.views else ()
+        decided = await intent(text, self.holder.gripping or self.gpt_holds, images)
         if decided:
             action, times = decided
             label = SAID.get(action) or f"{action}{f' x {times}' if times > 1 else ''}"
@@ -245,7 +271,7 @@ class App:
                         "Put the board down first."
                     )
                 elif request:
-                    await self.ask_gpt(request)
+                    await self.gpt_task(request)
                 return
             decided = await reading if reading else await intent(text, gripping)
             if decided is None:  # GPT can't be reached: the few phrases the arm knows itself
@@ -257,7 +283,24 @@ class App:
                 show("ignored: GPT heard no instruction for the arm")
             elif action == "unable":
                 await self.warn(await explain(text, f"the arm has no way to do that. {CAN_DO}"))
-            elif action != "stop":  # a stop already froze the arm in read()
+            elif action == "check":  # the top-down camera's newest picture goes to the joint check
+                show(await check_now(self.views, self.screen))
+            elif action == "stop":
+                pass  # a stop already froze the arm in read()
+            elif self.gpt_holds:  # what GPT picked up, GPT also moves and sets down
+                if action == "grip":
+                    show('the jaws already hold something. Say "let go" to have it set down')
+                else:
+                    await self.gpt_task(SET_DOWN if action == "put_down" else text)
+            elif action == "task":
+                if gripping:
+                    await self.warn(
+                        f'"{text}" is a job for GPT, and GPT never moves a held board. '
+                        "Put the board down first."
+                    )
+                else:
+                    await self.gpt_task(text)
+            else:
                 show(await self.holder.act(action, times))
                 if self.hand and self.holder.gripping and not gripping:
                     self.hand.let_go()  # the jaws have it: the stand-in hand lets go
@@ -321,7 +364,7 @@ async def demo(options: argparse.Namespace, screen: Screen) -> int:
         if options.request:
             await app.ask_gpt(" ".join(options.request))
             return 0
-        watcher = asyncio.create_task(app.watch())
+        app.views = Views(bench, screen)
         show("moving to the hold spot with open jaws")
         await app.holder.present()
         if hand:
@@ -329,14 +372,15 @@ async def demo(options: argparse.Namespace, screen: Screen) -> int:
             await hand.give_part(bench.client, bench.arm_name)
         print("\nSay it in your own words: hold it, let go, closer, further, lower, higher.")
         print('GPT works out what you mean. "Stop" freezes the arm at once.')
-        print(f'Start with "{WAKE_WORD}" to ask GPT. Keep fingers out of the jaws.')
+        print('Ask for anything else too, such as "grab the screwdriver": GPT then drives the')
+        print("arm itself, by its cameras. Keep hands clear while it does.")
         try:
             await app.listen(typed(screen) if options.typed else spoken(screen))
         finally:
-            watcher.cancel()
+            app.views.close()
             if hand:
                 hand.reset()
-            if app.holder.gripping:
+            if app.holder.gripping or app.gpt_holds:
                 show("the jaws still grip. Take the board: the arm is going home.")
         return 0
 
