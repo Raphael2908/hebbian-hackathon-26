@@ -108,10 +108,10 @@ A voice-controlled SO-101 arm for hardware and electronics engineers at their be
 4. **Check:** GPT looks again through the cameras, confirms the step worked and retries if it didn't.
 
 In scope: a "check my joints" run on a staged board, a "show me closer" camera mode, and fetching 2 or 3 known tools from fixed holders to a tray.
-Added on 20 Dec: the arm as a third hand. The engineer puts a part in the jaws at a fixed hold spot, and the arm holds it still while the engineer solders (the `hold` lane). The arm must not move while it holds a part.
+**The demo we are going for (20 Dec): the arm as the engineer's third hand. Read `use-case-20-dec-26.md` first.** The engineer says "hold this" and the arm holds a small board while they solder it. On "closer to me" or "lower" it moves the board one step, on "check for me" it shows the board to a camera and we check the joints, and on "put it down" it puts the board down. The arm moves a held board only on a spoken command, one small step at a time, and never on its own.
 Out of scope: finding any item on a messy desk, handing items to a person, tracking the iron tip live, soldering next to the moving arm, and checking joints under chips.
 
-Two things are still open: the main demo task, and the one sentence on what we add on top of RUA. Don't build what RUA already does:
+One thing is still open: the one sentence on what we add on top of RUA. Don't build what RUA already does:
 
 - a generic "do any task" agent
 - logs of arm motion (RUA records an execution trace for every run)

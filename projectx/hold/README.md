@@ -54,5 +54,11 @@ Check these on the real arm before the demo. None is measured yet.
 
 ## To do
 
-- Decide how the engineer says "grip" and "release" on the day: a spoken word through the `voice` lane, or a key. A misheard word must never move the arm while someone solders.
-- Let the engineer ask for another angle ("tilt it towards me") before soldering starts. This is where GPT would come in.
+The use case this lane serves is in `use-case-20-dec-26.md`. Against that walkthrough, this lane still lacks:
+
+- **Step moves while it holds the board:** "closer to me" and "lower", one small step for each word, with limits so the board never reaches the bench or the engineer. Today the arm never moves while it holds a part.
+- **"Put it down":** lower the board to the bench, then open the jaws.
+- **"Check for me":** carry the board to a fixed spot in front of the camera and show both sides. The simulator reported jaw angles from 20 to 340 degrees as reachable, which is enough for a half turn, but nobody has tried it with a part in the jaws.
+- **A board in the simulator.** The simulated part is a 20 mm block, not a thin 4 cm board gripped by its edge.
+- **Spoken commands.** Today Enter grips and releases. The `voice` lane doesn't exist yet. A misheard word must never move the arm while someone solders.
+- **A run on the real arm.** Nothing here has moved it yet.
