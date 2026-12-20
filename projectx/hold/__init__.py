@@ -208,16 +208,44 @@ class Holder:
                 {"position_mm": [spot[0], 0, height], "orientation": angle["pose"]["orientation"]}
                 for height in _heights_down(HOLD_HEIGHT_MM)
             ]
-            if angle.get("within_tolerance")
+            if fits(angle)
             else []
             for spot, angle in zip(spots, angles, strict=True)
         ]
         answers = iter(await self._reach([pose for column in columns for pose in column]))
         for spot, column in zip(spots, columns, strict=True):
-            reachable = [next(answers).get("within_tolerance") for _ in column]
+            reachable = [fits(next(answers)) for _ in column]
             if column and all(reachable):
                 self.orientation = column[0]["orientation"]
                 return spot
+        # The solver's own jaw angle depends on how the arm is folded when it is asked. After
+        # the fall on 20 Dec the arm was folded with its jaws pointing up, the solver kept them
+        # up, and no board could be lowered from there (3:23 PM). So try jaw angles of our own:
+        # level first, then pointing further down, at the nearest spot that works.
+        yaws = [a["pose"]["orientation"]["jaw_yaw_degrees"] for a in angles if a.get("pose")]
+        if yaws:
+            tries = [
+                (
+                    spot,
+                    {"approach": [math.cos(tip), 0.0, -math.sin(tip)], "jaw_yaw_degrees": yaws[-1]},
+                )
+                for tip in map(math.radians, (6, 0, 12, 20, 30, 45, 60, 75))
+                for spot in spots
+            ]
+            heights = [HOLD_HEIGHT_MM, *_heights_down(HOLD_HEIGHT_MM)]
+            answers = iter(
+                await self._reach(
+                    [
+                        {"position_mm": [spot[0], 0, height], "orientation": angle}
+                        for spot, angle in tries
+                        for height in heights
+                    ]
+                )
+            )
+            for spot, angle in tries:
+                if all([fits(next(answers)) for _ in heights]):
+                    self.orientation = angle
+                    return spot
         raise Problem(
             f"the arm found no spot {HOLD_REACH_MM[0]} to {HOLD_REACH_MM[-1]} mm out where it "
             "can hold a board and also lower it to the bench"
@@ -249,7 +277,7 @@ class Holder:
         answers = await self._reach([{"position_mm": point} for point in tries])
         for point, answer in zip(tries, answers, strict=True):
             angle = (answer.get("pose") or {}).get("orientation")
-            if answer.get("within_tolerance") and angle:
+            if fits(answer) and angle:
                 self.orientation = {
                     "approach": angle["approach"],
                     "jaw_yaw_degrees": angle["jaw_yaw_degrees"],
@@ -338,7 +366,7 @@ class Holder:
             goal = {"position_mm": target, "orientation": self.orientation}
             [answer] = await self._reach([goal])
             try:
-                if answer.get("within_tolerance"):
+                if fits(answer):
                     await self._move(f"move {direction}", target, checked=True)
                 else:
                     # Off the centre line the arm can't keep one jaw angle: it has five
@@ -363,7 +391,7 @@ class Holder:
                 {"position_mm": [reach, y, height], "orientation": self.orientation}
                 for height in ([z] if reach != x else []) + _heights_down(z, self.let_go_height)
             ]
-            if all(answer.get("within_tolerance") for answer in await self._reach(goals)):
+            if all(fits(answer) for answer in await self._reach(goals)):
                 break
         else:
             # Not at this jaw angle, which a tilt or a roll may have left. Go down at an angle
@@ -415,7 +443,7 @@ class Holder:
         goal = {"position_mm": target, "orientation": self.orientation}
         # Ask before moving, so the arm is never sent a pose it can't reach exactly.
         answer = {"within_tolerance": True} if checked else (await self._reach([goal]))[0]
-        if not answer.get("within_tolerance"):
+        if not fits(answer):
             raise Problem(
                 f"the arm can't {purpose}: it can't reach there with the jaws at this angle"
             )
@@ -456,6 +484,20 @@ class Holder:
                 raise Problem(f"stopped before the arm could {purpose}")
             raise Problem(f"could not {purpose}: {_why(report)}")
         return report
+
+
+def fits(answer: dict) -> bool:
+    """True when the arm can take the pose, to within 2 mm and 1 degree.
+
+    RUA's own "within_tolerance" is stricter. From a pose far from the target its search often
+    stalls 0.5 to 0.9 mm short and answers no (real arm, 20 Dec 3:25 PM, folded after the
+    fall). A move still runs to that closest pose, and under a millimetre is nothing here.
+    """
+    if answer.get("within_tolerance"):
+        return True
+    pose = answer.get("pose") or {}
+    off, turned = pose.get("position_error_mm"), pose.get("orientation_error_degrees") or 0.0
+    return off is not None and off <= 2.0 and turned <= 1.0
 
 
 def inside(target: list[float]) -> list[float]:
