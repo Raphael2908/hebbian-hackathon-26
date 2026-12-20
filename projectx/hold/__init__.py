@@ -35,13 +35,19 @@ HOLD_REACH_MM = (200, 220, 240, 260, 280, 300)  # how far out they may wait. Nea
 SPEED = 30  # degrees a second at most, for every joint: slow enough to watch on a real arm
 STEP_MM = 10  # one "lower" or "closer to me"
 # The simulated arm reaches every spot inside these limits with the hold spot's jaw angle.
-FORWARD_LIMITS_MM = (200, 320)  # "further" stops at the first, "closer to me" at the second
+FORWARD_LIMITS_MM = (200, 320)  # "closer to me" stops at the first, "further" at the second
 HEIGHT_LIMITS_MM = (80, 200)  # "lower" stops at the first, "higher" at the second
 PUT_DOWN_HEIGHT_MM = 60  # the jaws let go this high over the bench, and nowhere else
 PUT_DOWN_STAGE_MM = 25  # the board goes down in stages, so it travels straight down
 
-STEPS = {"closer": (1, 0), "further": (-1, 0), "lower": (0, -1), "higher": (0, 1)}
-ACTIONS = ("grip", "put_down", *STEPS)  # what act() can do
+# The engineer stands behind the arm's base and looks the way it reaches (the bench camera's
+# picture, 20 Dec 2:10 PM, shows their hands coming in from that side). So "closer to me" is
+# towards the base, and their left is the arm's left, +y.
+STEPS = {"closer": (-1, 0), "further": (1, 0), "lower": (0, -1), "higher": (0, 1)}
+SIDEWAYS = {"left": 1, "right": -1}
+ACTIONS = ("grip", "put_down", *STEPS, *SIDEWAYS)  # what act() can do
+# Where go() may send the jaws, in mm: forward of the base, to its left, above the bench.
+REACH_LIMITS_MM = ((120, 360), (-220, 220), (10, 220))
 # The few phrases the arm knows with no GPT: for typing, and for when GPT can't be reached.
 # The app doesn't lean on these. It asks GPT what the engineer means, in any words.
 PHRASES = {
@@ -88,6 +94,8 @@ class Holder:
         self.gripping = False
         self.orientation: dict | None = None  # the jaw angle, kept the same for every move
         self.spot: list[float] | None = None  # the hold spot, once the arm has picked it
+        self.spot_angle: dict | None = None  # the jaw angle that goes with the hold spot
+        self.let_go_height = PUT_DOWN_HEIGHT_MM  # lower after a thing was picked up off the bench
         self.position: list[float] | None = None  # where we last sent the jaws, if it got there
         self.stopped = False
 
@@ -113,6 +121,10 @@ class Holder:
         if action not in ACTIONS:
             raise Problem(f"the arm has no action called {action}")
         self.stopped = False
+        if action in SIDEWAYS:
+            x, y, z = await self._where()
+            await self.go([x, y + SIDEWAYS[action] * STEP_MM * max(1, times), z])
+            return f"moved {STEP_MM * max(1, times)} mm to the {action}"
         if action == "grip":
             if self.gripping:
                 return "already holding it"
@@ -145,6 +157,9 @@ class Holder:
         """Move to the hold spot with the jaws open, ready to take a board."""
         if self.spot is None:
             self.spot = await self.find_spot()
+            self.spot_angle = self.orientation
+        self.orientation = self.spot_angle  # a go() or a re-read may have changed it
+        self.let_go_height = PUT_DOWN_HEIGHT_MM
         await self._move("go to the hold spot with open jaws", list(self.spot), gripper_opening=1.0)
         self.gripping = False
 
@@ -185,7 +200,37 @@ class Holder:
         report = await self._job("close the jaws on the board", [{"gripper_opening": 0.0}])
         gripper = (_last_record(report).get("completion") or {}).get("gripper") or {}
         self.gripping = gripper.get("kind") == "stopped_short"
+        if self.gripping and self.position:  # picked up low: let go just as low
+            self.let_go_height = min(PUT_DOWN_HEIGHT_MM, self.position[2])
         return self.gripping
+
+    async def go(self, target: list[float]) -> list[float]:
+        """Move the jaws to a point, at a jaw angle the arm can hold there. Gives where it went.
+
+        The arm is asked first. If it can't go that low at that spot, it goes as low as it
+        can, up to 40 mm higher. Nothing here knows what else is on the bench.
+        """
+        for value, (low, high), axis in zip(target, REACH_LIMITS_MM, "xyz", strict=True):
+            if not low <= value <= high:
+                raise Problem(
+                    f"{axis} = {value:.0f} mm is outside where the arm may go, {low} to {high} mm"
+                )
+        tries = [[target[0], target[1], target[2] + lift] for lift in (0, 10, 20, 30, 40)]
+        answers = await self._reach([{"position_mm": point} for point in tries])
+        for point, answer in zip(tries, answers, strict=True):
+            angle = (answer.get("pose") or {}).get("orientation")
+            if answer.get("within_tolerance") and angle:
+                self.orientation = {
+                    "approach": angle["approach"],
+                    "jaw_yaw_degrees": angle["jaw_yaw_degrees"],
+                }
+                await self._move(
+                    f"go to x {point[0]:.0f}, y {point[1]:.0f}, z {point[2]:.0f}", point
+                )
+                return point
+        raise Problem(
+            f"the arm can't reach x {target[0]:.0f}, y {target[1]:.0f}, z {target[2]:.0f} mm"
+        )
 
     async def step(self, direction: str) -> None:
         """Move the jaws one step: closer (to the engineer), further, lower or higher."""
@@ -214,7 +259,7 @@ class Holder:
         for reach in dict.fromkeys([x, (self.spot or [x])[0]]):
             goals = [
                 {"position_mm": [reach, y, height], "orientation": self.orientation}
-                for height in ([z] if reach != x else []) + _heights_down(z)
+                for height in ([z] if reach != x else []) + _heights_down(z, self.let_go_height)
             ]
             if all(answer.get("within_tolerance") for answer in await self._reach(goals)):
                 break
@@ -223,7 +268,7 @@ class Holder:
         x = reach
         self.position = None  # not known again until the move finishes
         await self._job("lower the board to the bench", [{"goal": goal} for goal in goals])
-        self.position = [x, y, PUT_DOWN_HEIGHT_MM]
+        self.position = [x, y, min(z, self.let_go_height)]
         await self.open_jaws()
         await self.present()
 
@@ -239,9 +284,17 @@ class Holder:
         await self.client.arm(self.arm_name).stop()
 
     async def _where(self) -> list[float]:
-        if self.position is None:  # after a stop or a failed move: ask the arm
-            tool = (await self.client.arm(self.arm_name).state()).tool
-            self.position = [round(value * 1000, 1) for value in tool.position]
+        if self.position is None:  # after a stop, a failed move or a GPT run: ask the arm
+            text = (await self.robot.observe()).text
+            tool = json.loads(text[text.index("{") : text.rindex("}") + 1])["arms"][0]["tool"]
+            self.position = [round(value, 1) for value in tool["position_mm"]]
+            # Keep the jaw angle the arm really has. It sags a little under load, and from
+            # the sagged spot it can't reach the angle it was sent to (20 Dec, 2:12 PM).
+            angle = tool["orientation"]
+            self.orientation = {
+                "approach": angle["approach"],
+                "jaw_yaw_degrees": angle["jaw_yaw_degrees"],
+            }
         return self.position
 
     async def _move(self, purpose: str, target: list[float], **more) -> None:
@@ -293,13 +346,13 @@ class Holder:
         return report
 
 
-def _heights_down(height: float) -> list[float]:
+def _heights_down(height: float, floor: float = PUT_DOWN_HEIGHT_MM) -> list[float]:
     """The heights the board passes on its way down to where the jaws let go."""
     heights = []
-    while height - PUT_DOWN_STAGE_MM > PUT_DOWN_HEIGHT_MM:
+    while height - PUT_DOWN_STAGE_MM > floor:
         height -= PUT_DOWN_STAGE_MM
         heights.append(height)
-    return [*heights, PUT_DOWN_HEIGHT_MM]
+    return [*heights, min(height, floor)]
 
 
 def _last_record(report: dict) -> dict:

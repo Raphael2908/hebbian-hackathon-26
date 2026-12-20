@@ -16,7 +16,9 @@ on the page, with a camera picture.
 """
 
 import argparse
+import ast
 import asyncio
+import base64
 import contextlib
 import os
 import re
@@ -31,7 +33,6 @@ from projectx.agent import DEFAULT_MODEL, Bench, Problem, connect
 from projectx.app import easter
 from projectx.app.joint_check import check_now
 from projectx.app.screen import Screen
-from projectx.app.views import HOW_TO_LOOK, Views
 from projectx.hold import ACTIONS, Holder
 
 WAKE_WORD = "arm"  # a spoken phrase reaches GPT only when it starts with this word
@@ -63,14 +64,16 @@ put_down - lower the board to the bench and open the jaws. Use it for any wish t
 release, drop, open or set down
 closer N - move the board N steps of 10 mm towards the engineer
 further N - move it N steps away from the engineer
+left N - move it N steps to the engineer's left
+right N - move it N steps to the engineer's right
 lower N - move it N steps down
 higher N - move it N steps up
 stop - freeze at once (wait, hold on, don't move, freeze, careful)
 check - check the solder joints on the board (check for me, is it OK, how do the joints \
 look)
 task - any other job for the arm, which it then works out with its cameras: grabbing, \
-fetching or picking up a thing on the bench ("grab the screwdriver"), moving left or right, \
-turning, pointing at or looking at something, tidying up
+fetching or picking up a thing on the bench ("grab the screwdriver"), going to a place, \
+getting out of the way, pointing at something, tidying up
 unable - something no small arm can do, such as soldering or answering a question
 none - the phrase is not an instruction to the arm
 
@@ -105,7 +108,7 @@ async def intent(text: str, gripping: bool, images=()) -> tuple[str, int] | None
         async with AsyncOpenAI(timeout=10) as openai:
             response = await openai.responses.create(
                 model=model,
-                instructions=INTENT + ("\n\n" + HOW_TO_LOOK if images else ""),
+                instructions=INTENT,
                 input=[{"role": "user", "content": content}],
             )
     except OpenAIError:
@@ -115,6 +118,71 @@ async def intent(text: str, gripping: bool, images=()) -> tuple[str, int] | None
     action = answer[0] if answer and answer[0] in known else "none"
     times = int(answer[1]) if len(answer) > 1 and answer[1].isdigit() else 1
     return action, max(1, min(times, 12))
+
+
+PLAN = """You write a short script for a small robot arm on an electronics bench. The engineer \
+asked for something in plain words. Reply with the script only, one line each. It runs as \
+written, and you do not get another look, so decide now.
+
+The lines you may write:
+open()          open the jaws
+close()         close the jaws on what is between them
+go(x, y, z)     move the jaws to that point, in mm
+put_down()      lower what the jaws hold to the bench, let go, and go back to the hold spot
+say("...")      one short sentence for the engineer, on the screen
+
+The frame: x is forward from the arm's base, y is to the arm's left, z is up from the bench. \
+The arm reaches x 120 to 360, y -220 to 220, z 10 to 220, and less far when it is high: \
+beyond x 300 stay under z 120. The engineer stands behind the arm's base and looks the way \
+it reaches, so their left is +y, their right is -y, and "towards me" is -x.
+
+{picture}
+
+To pick a thing up: open(), go() to 70 mm above it, go() down to z 15 at the same x and y, \
+close(), go() back up to z 120, then say() what the jaws hold. To move out of the way or go \
+somewhere, one go() is enough. Never write open() while the jaws hold something: write \
+put_down(). If the thing is not in the picture, or these lines can't do what was asked, write \
+only say("...") with the reason. Eight lines at most."""
+PICTURE = """The picture shows the bench from straight above. It is 1280 pixels wide and 720 \
+high. The arm reaches in from the top edge, and its base is just above that edge. x grows \
+down the picture and y grows to the right. On the bench a mm is about 1.4 pixels: check that \
+against the laptop keys, which are 19 mm apart. The jaws show in the picture, and you are \
+told where they are in mm, so measure from them. When the jaws are high above the bench they \
+look bigger, and further from the picture's centre, than the spot under them. For a thing at \
+pixel (u, v) and the bench spot under the jaws at pixel (u0, v0): x = jaws x + (v - v0) / 1.4, \
+y = jaws y + (u - u0) / 1.4."""
+NO_PICTURE = """There is no picture of the bench right now, so you cannot see where things \
+are. For a request that needs you to see the bench, write only say("...") and tell the \
+engineer the bench camera is off."""
+
+
+async def plan(text: str, jpeg: bytes | None, where: list[float], gripping: bool) -> list[str]:
+    """GPT writes the whole move as a script, in one reply. The lines, as it wrote them."""
+    from openai import AsyncOpenAI, OpenAIError
+
+    model = os.environ.get("OPENAI_MODEL") or DEFAULT_MODEL
+    x, y, z = where
+    state = "hold something" if gripping else "are open and empty"
+    content: list[dict] = [
+        {
+            "type": "input_text",
+            "text": f"The jaws {state}. They are at x {x:.0f}, y {y:.0f}, z {z:.0f} mm. "
+            f'The engineer said: "{text}"',
+        }
+    ]
+    if jpeg:
+        url = "data:image/jpeg;base64," + base64.b64encode(jpeg).decode()
+        content.append({"type": "input_image", "image_url": url, "detail": "high"})
+    try:
+        async with AsyncOpenAI(timeout=40) as openai:
+            response = await openai.responses.create(
+                model=model,
+                instructions=PLAN.format(picture=PICTURE if jpeg else NO_PICTURE),
+                input=[{"role": "user", "content": content}],
+            )
+    except OpenAIError as error:
+        raise Problem(f"GPT could not be reached to plan that ({type(error).__name__})")
+    return [line.strip() for line in response.output_text.splitlines() if line.strip()]
 
 
 async def explain(said: str, reason: str) -> str:
@@ -186,21 +254,27 @@ class App:
         self.stopped = False  # "stop" was said during the current command
         self.gpt_running = False
         self.gpt_holds = False  # GPT picked something up, so GPT also moves it and sets it down
-        self.views: Views | None = None  # both cameras, for the page and for GPT
         # Phrases said while the arm moves, each with GPT's reading of it on the way.
         self.waiting: asyncio.Queue[tuple[str, asyncio.Task | None]] = asyncio.Queue()
         self.running: asyncio.Task | None = None
 
     async def picture(self) -> bytes | None:
         """A frame from the bench camera: on this laptop, or in RUA (the simulator's overview)."""
-        if self.views and (jpeg := self.views.bench_jpeg()):
-            return jpeg
         try:
             if self.bench.laptop:
                 return await asyncio.to_thread(self.bench.laptop.snapshot)
             return (await self.bench.client.camera_jpeg(self.bench.overhead)).jpeg
         except Exception:
             return None  # no picture is better than no warning
+
+    async def watch(self) -> None:
+        """Keep the bench picture at the top of the page fresh."""
+        while True:
+            if not self.gpt_running:  # GPT reads this camera itself while it drives
+                jpeg = await self.picture()
+                if jpeg:
+                    self.screen.live(jpeg)
+            await asyncio.sleep(0.5)
 
     async def warn(self, text: str) -> None:
         print(f"\nWARNING: {text}", flush=True)
@@ -232,6 +306,41 @@ class App:
             show("back to the hold spot with open jaws")
             await self.holder.present()
 
+    async def script(self, text: str) -> None:
+        """GPT writes the whole move in one reply, and the arm runs it line by line."""
+        holder, started = self.holder, time.monotonic()
+        # The top-down picture is the camera on this laptop. The arm's own camera is no map.
+        jpeg = await self.picture() if self.bench.laptop else None
+        lines = await plan(text, jpeg, await holder._where(), holder.gripping)
+        show(f"gpt wrote {len(lines)} lines in {time.monotonic() - started:.1f} s")
+        holder.stopped = False
+        for line in lines[:10]:
+            if self.stopped:
+                break
+            show(f"script: {line}")
+            call = re.fullmatch(r"(\w+)\((.*)\)", line)
+            try:
+                name = call.group(1)
+                values = ast.literal_eval(f"({call.group(2)},)") if call.group(2).strip() else ()
+            except (AttributeError, ValueError, SyntaxError):
+                raise Problem(f"GPT wrote a line the arm can't read: {line}")
+            if name == "say" and values:
+                self.screen.mic(True, LISTENING, heard=f"{text}  ->  {values[0]}")
+            elif name == "go" and len(values) == 3:
+                went = await holder.go([float(value) for value in values])
+                show(f"at x {went[0]:.0f}, y {went[1]:.0f}, z {went[2]:.0f}")
+            elif name == "open" or name == "put_down":
+                if holder.gripping:  # never let go in the air
+                    await holder.put_down()
+                elif name == "open":
+                    await holder.open_jaws()
+            elif name == "close":
+                if not await holder.grip():
+                    await holder.open_jaws()
+                    raise Problem("the jaws closed on nothing, so they opened again")
+            else:
+                raise Problem(f"GPT wrote a line the arm can't read: {line}")
+
     def for_gpt_agent(self, text: str) -> str | None:
         """The request after the wake word, if the phrase starts with it."""
         said = words(text)
@@ -241,12 +350,12 @@ class App:
 
     async def read(self, text: str) -> tuple[str, int] | None:
         """Ask GPT what the phrase means, as soon as it is heard. A stop acts at once."""
-        images = self.views.images() if self.views else ()
-        decided = await intent(text, self.holder.gripping or self.gpt_holds, images)
+        decided = await intent(text, self.holder.gripping or self.gpt_holds)
         if decided:
             action, times = decided
             label = SAID.get(action) or f"{action}{f' x {times}' if times > 1 else ''}"
             self.screen.mic(True, LISTENING, heard=f"{text}  ->  {label}")
+            show(f"gpt reads it as: {label}")
             if action == "stop":
                 await self.freeze()
         return decided
@@ -288,7 +397,10 @@ class App:
             elif action == "unable":
                 await self.warn(await explain(text, f"the arm has no way to do that. {CAN_DO}"))
             elif action == "check":  # the top-down camera's newest picture goes to the joint check
-                show(await check_now(self.views, self.screen))
+                jpeg = await self.picture()
+                if not jpeg:
+                    raise Problem("the top-down camera gave no picture, so nothing was checked")
+                show(await check_now(None, self.screen, photos=[jpeg]))
             elif action == "stop":
                 pass  # a stop already froze the arm in read()
             elif self.gpt_holds:  # what GPT picked up, GPT also moves and sets down
@@ -297,19 +409,14 @@ class App:
                 else:
                     await self.gpt_task(SET_DOWN if action == "put_down" else text)
             elif action == "task":
-                if gripping:
-                    await self.warn(
-                        f'"{text}" is a job for GPT, and GPT never moves a held board. '
-                        "Put the board down first."
-                    )
-                else:
-                    await self.gpt_task(text)
+                await self.script(text)
             else:
                 show(await self.holder.act(action, times))
                 if self.hand and self.holder.gripping and not gripping:
                     self.hand.let_go()  # the jaws have it: the stand-in hand lets go
         except Problem as problem:
             self.drop_waiting()  # don't carry on blindly after a command that failed
+            show(f"problem: {problem}")
             if self.stopped:
                 show(f"stopped: {problem}")
             else:
@@ -368,20 +475,20 @@ async def demo(options: argparse.Namespace, screen: Screen) -> int:
         if options.request:
             await app.ask_gpt(" ".join(options.request))
             return 0
-        app.views = Views(bench, screen)
+        watcher = asyncio.create_task(app.watch())
         show("moving to the hold spot with open jaws")
         await app.holder.present()
         if hand:
             show("the stand-in hand puts a part in the open jaws")
             await hand.give_part(bench.client, bench.arm_name)
-        print("\nSay it in your own words: hold it, let go, closer, further, lower, higher.")
-        print('GPT works out what you mean. "Stop" freezes the arm at once.')
-        print('Ask for anything else too, such as "grab the screwdriver": GPT then drives the')
-        print("arm itself, by its cameras. Keep hands clear while it does.")
+        print("\nSay it in your own words: hold it, let go, closer, further, left, right,")
+        print('lower, higher. GPT works out what you mean. "Stop" freezes the arm at once.')
+        print('Ask for anything else too, such as "grab the screwdriver": GPT writes the whole')
+        print("move in one go and the arm runs it. Keep hands clear while it does.")
         try:
             await app.listen(typed(screen) if options.typed else spoken(screen))
         finally:
-            app.views.close()
+            watcher.cancel()
             if hand:
                 hand.reset()
             if app.holder.gripping or app.gpt_holds:

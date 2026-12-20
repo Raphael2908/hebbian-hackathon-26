@@ -30,6 +30,9 @@ WARM_UP_FRAMES = 2  # the first frames are often dark while the camera adjusts
 NOT_USB = ("macbook", "facetime", "iphone", "ipad", "desk view", "capture screen", "continuity")
 
 
+_RESTART = threading.Lock()
+
+
 class CameraError(Exception):
     """The camera can't give a picture. The message says what to check."""
 
@@ -161,7 +164,9 @@ class LaptopCamera:
     def snapshot(self) -> bytes:
         """A JPEG under a second old. Reopens the camera once if it stopped."""
         if not self._fresh():
-            self.start()  # unplugged and back, or ffmpeg stopped: raises CameraError if not
+            with _RESTART:  # two readers must not reopen the camera at the same moment
+                if not self._fresh():
+                    self.start()  # unplugged and back, or ffmpeg stopped: raises CameraError
         with self._lock:
             return self._frame
 
