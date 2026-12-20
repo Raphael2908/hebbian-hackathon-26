@@ -64,8 +64,10 @@ First runs on the real arm, 20 Dec, through RUA Cloud with `./scripts/real_arm.s
 | --- | --- | --- |
 | 11:54 AM | `--jaws-only --real-arm`: open, close and open the jaws | Worked. The board that was in the jaws dropped, as agreed, and the jaws then closed all the way. 23 s in all |
 | 11:57 AM | A 10 mm move to the arm's left (world +Y) at 20 degrees a second, from a one-off script | Worked. RUA reported the pose reached. The arm measured 9.1 mm, so it stopped 0.9 mm short |
+| 11:59 AM | 50 mm to the left in a straight line, then back, from the same script | Worked both ways. Out, it measured 48.5 mm sideways but also sagged 11.2 mm lower. Back, it ended 1.7 mm to the side of the start and 1.3 mm low |
 
-- **Expect about 1 mm of error on a small move.** After that move the arm went home and ended 1.3 mm from where it started.
+- **Expect about 1 mm of error on a small move.** After the 10 mm move the arm went home and ended 1.3 mm from where it started. The error adds up: after three runs it rested 3 mm from where it began.
+- **The arm sags when it reaches further out.** The 50 mm move stretched the arm by about 6 mm of reach and it dropped 11 mm in height. RUA still reported the pose as reached. So a "reached" from RUA doesn't mean the height is right: read the measured position back, or check with a camera.
 - **The real arm's rest pose is not the simulator's.** It rests with the jaws level and pointing forward, 251 mm in front of the base and 155 mm up, and the jaws close left to right. That may be a better hold pose than `HOLD_SPOT_MM`, which nobody has tried on the real arm yet.
 - **A move to the side is a turn about the base.** The arm has 5 joints, so the jaws' direction turns with it: 2.7 degrees for 10 mm at that reach. Left (+Y) is a negative `shoulder_pan` angle on this arm.
 - **Going home doesn't move the real arm far**, because it starts from its rest pose. The arm stays up when the power goes off.
