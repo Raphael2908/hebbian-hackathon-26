@@ -15,7 +15,10 @@ async with hold_session() as holder:  # its own connection to the arm
     await holder.stop()  # freeze the arm at once, from any task
 
 holder = Holder(bench.client, bench.arm_name)  # on a connection the agent lane already has
+holder.position = None  # after anything else moved the arm: the next step reads the pose afresh
 ```
+
+The `app` lane relies on `holder.position = None` and on `holder.gripping`. Keep both when you change `Holder`.
 
 `command(text)` takes the engineer's words and returns one line for the screen. It returns `None` when the words aren't one of its commands, so the caller can pass them on to GPT. When the arm can't do it, it raises `Problem`, the agent lane's, with the reason.
 
