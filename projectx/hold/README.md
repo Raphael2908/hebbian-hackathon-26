@@ -2,7 +2,7 @@
 
 Owner: Raphael2908 (Raphael)
 
-The arm is a third hand. It goes to a fixed hold spot with open jaws, the engineer puts a part between them, the jaws grip, and the arm stays still while the engineer solders. No GPT and no cameras are involved, so it needs no OpenAI key and each step takes about a second.
+The arm is the engineer's third hand: it holds a board while the engineer solders it, and moves it a little when asked. `use-case-20-dec-26.md` has the whole use case. This lane carries out the fixed commands directly, with no GPT and no cameras, so it needs no OpenAI key and a step takes about half a second.
 
 ## What other lanes may call
 
@@ -11,27 +11,49 @@ from projectx.hold import Holder, hold_session
 
 async with hold_session() as holder:  # its own connection to the arm
     await holder.present()  # move to the hold spot with open jaws
-    gripped = await holder.grip()  # close the jaws. False if they closed on nothing
-    await holder.release()  # open the jaws
+    line = await holder.command("lower, lower")  # what the engineer said
+    await holder.stop()  # freeze the arm at once, from any task
 
 holder = Holder(bench.client, bench.arm_name)  # on a connection the agent lane already has
 ```
 
-- A move that doesn't finish raises `Problem`, the agent lane's.
-- The arm moves only inside `present()` and when the session ends. It never moves while it holds a part.
+`command(text)` takes the engineer's words and returns one line for the screen. It returns `None` when the words aren't one of its commands, so the caller can pass them on to GPT. When the arm can't do it, it raises `Problem`, the agent lane's, with the reason.
+
+| The engineer says | The arm |
+| --- | --- |
+| "hold this", "hold it" | Closes the jaws. If they close on nothing, it opens them again and raises `Problem` |
+| "closer to me", "further" | Moves 10 mm away from its base, or back |
+| "lower", "higher" | Moves 10 mm down or up |
+| "lower, lower, lower" | A word said several times is that many steps |
+| "release", "put it down" | Lowers the board to 60 mm above the bench in stages, opens the jaws, and goes back to the hold spot |
+| "stop", anywhere in the words | Freezes at once and keeps its grip. A command that was running ends with `Problem` |
+
+- **Limits.** The jaws stay between 200 and 320 mm in front of the base and between 80 and 200 mm above the bench. A step past a limit raises `Problem`. The hold spot is at the near, top corner, so "closer to me" and "lower" work from the start.
+- **The arm moves a held board only inside `command()`.** It never lets go in the air.
+- **To stop a move, call `stop()` or `command("stop")` from another task** while the first `command()` is still running. `__main__.py` shows how.
 - `holder.gripping` says whether the jaws hold something now.
 - `hold_session()` enables the arm. On the way out it sends the arm home and powers it off, like the agent lane's `connect()`. A real arm needs `real_arm=True`.
+- The numbers are constants at the top of `__init__.py`: `HOLD_SPOT_MM`, `STEP_MM`, the two limits and `PUT_DOWN_HEIGHT_MM`. Tune them on the real arm.
 
 ## Run it alone
 
 ```bash
 ./scripts/sim.sh bench                       # in its own terminal: the simulator with a part
-uv run python -m projectx.hold --sim-part    # a stand-in hand gives the part, and the hold is measured
-uv run python -m projectx.hold               # you play the engineer: Enter grips, Enter releases
+uv run python -m projectx.hold --sim-part    # a stand-in hand gives the part, and every command is checked
+uv run python -m projectx.hold               # you type what the engineer would say
 uv run python -m projectx.hold --real-arm    # the same on the real arm. Someone must watch it
 ```
 
-`--sim-part` prints how far the part moved while it was held for 10 s and while it was pushed with 1 N, then `PASS` or `FAIL`. On 20 Dec it passed: 0.00 mm at rest and under 1.5 mm under the push.
+`--sim-part` grips the part, measures the hold, steps it down and closer, stops in the middle of a put-down and then puts the part down. It prints `PASS` or `FAIL`. On 20 Dec it passed:
+
+| Check | Result |
+| --- | --- |
+| Held still for 10 s | Moved 0.01 mm |
+| Pushed with 1 N | Moved under 1.5 mm |
+| "lower, lower, lower" then "closer to me" | The part moved 30.7 mm down and 8.8 mm closer |
+| One step | About 0.5 s |
+| "stop" in the middle of "put it down" | The arm froze with the part still in its jaws |
+| "put it down" | The part ended on the bench with the jaws open |
 
 ## What the simulator showed
 
@@ -40,6 +62,8 @@ Found on 20 Dec, on the simulator only.
 - **The jaws can't be held level.** With the jaws pointing straight forward, the arm couldn't reach any spot we tried in front of it (160 to 360 mm forward, 80 to 240 mm up). At the hold spot they point about 45 degrees down and forward, and they close left to right.
 - **A move needs a jaw angle.** RUA refuses a position on its own ("A pose goal requires an orientation"). `present()` asks `preview_pose` for an angle the arm can reach.
 - **The point RUA steers sits against the fixed jaw, not midway between the jaws.** A 20 mm part ends up with its centre 11 mm to one side of it. Code that picks a part up has to allow for that.
+- **The jaws are slow over their full travel.** Closing on nothing and opening again took about 8 s. Gripping a part that is already between them is quick.
+- **With the hold spot's jaw angle, the arm reaches less than you'd think.** It can't go above 200 mm, and under 80 mm up it needs to be at least 220 mm out. The limits in `__init__.py` come from this.
 - **Picking the part off the holder from above failed** in the one try: the jaws knocked it over, most likely because of that offset. That is why the engineer hands the part to the arm.
 - **The simulated grip is firmer than a real one.** With MuJoCo's default settings the gripped part crept out of the jaws at about 0.25 mm a second, so `scripts/sim_bench.xml` turns on `noslip_iterations`.
 
@@ -54,11 +78,10 @@ Check these on the real arm before the demo. None is measured yet.
 
 ## To do
 
-The use case this lane serves is in `use-case-20-dec-26.md`. Against that walkthrough, this lane still lacks:
+Against the walkthrough in `use-case-20-dec-26.md`, this lane still lacks:
 
-- **Step moves while it holds the board:** "closer to me" and "lower", one small step for each word, with limits so the board never reaches the bench or the engineer. Today the arm never moves while it holds a part.
-- **"Put it down":** lower the board to the bench, then open the jaws.
+- **A run on the real arm.** Nothing here has moved it yet. Start with `--real-arm` and "hold this" on empty jaws: they close, then open again.
 - **"Check for me":** carry the board to a fixed spot in front of the camera and show both sides. The simulator reported jaw angles from 20 to 340 degrees as reachable, which is enough for a half turn, but nobody has tried it with a part in the jaws.
+- **Spoken commands.** Today they are typed. The `voice` lane doesn't exist yet. It only has to pass the words to `command()`.
+- **Errors on the app's screen.** `command()` raises `Problem` with a plain reason. The `app` lane is to have GPT turn that into a reply for the engineer.
 - **A board in the simulator.** The simulated part is a 20 mm block, not a thin 4 cm board gripped by its edge.
-- **Spoken commands.** Today Enter grips and releases. The `voice` lane doesn't exist yet. A misheard word must never move the arm while someone solders.
-- **A run on the real arm.** Nothing here has moved it yet.

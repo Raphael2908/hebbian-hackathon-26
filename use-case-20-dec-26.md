@@ -1,6 +1,6 @@
 # The use case: the arm is the engineer's third hand
 
-Written on 20 Dec at 11:45 AM. Raphael's decisions, the bad joints and the wow factor were added at 12:05 PM. This is the demo we are going for.
+Written on 20 Dec at 11:30 AM. Raphael's decisions, the bad joints and the wow factor were added at 11:40 AM. This is the demo we are going for.
 
 **Where it comes from.** The team filmed a 47-second walkthrough at the event at 11:25 AM. One teammate played the engineer and another played the arm with one hand. A marker stood in for the soldering iron, a pen for the solder and scissors for the cutters. The video isn't in the repo, because it shows people. Raphael confirmed the spoken commands. Which person says each line was matched from what the hands were doing, not from the voices.
 
@@ -46,7 +46,7 @@ The video has only "closer" and "lower". "Further" and "higher" are the obvious 
 | Lane | Has today | Needs for this |
 | --- | --- | --- |
 | `voice` | Nothing. No folder yet | Hear the commands above and hand them on fast. Each "lower" should move the arm within about a second |
-| `hold` | Go to the hold spot, grip, release. Runs on the simulator, never on the real arm | Step moves while it holds the board (closer, lower), putting the board down, and showing both sides to the camera |
+| `hold` | Every command in the table above except the check, typed and not yet spoken. Runs on the simulator, never on the real arm | Showing both sides of the board to the camera, and a first run on the real arm |
 | `checks` | Nothing. No folder yet | Look at a camera frame of the solder side and say whether the joints are good. This is what we add on top of RUA |
 | `camera` | Reads the USB camera on the laptop | A fixed place where it sees the held board up close. The wrist camera can't do it: it sits on the gripper that holds the board |
 | `app` | Typed requests to GPT | Join the lanes: a spoken command in, an arm move or a spoken answer out |
@@ -56,7 +56,7 @@ The fixed commands should go straight to an arm move, with no GPT in between. Th
 
 ## Decided
 
-Raphael settled these on 20 Dec at about 12:00 PM.
+Raphael settled these on 20 Dec at about 11:35 AM.
 
 1. **The arm holds the component, not the iron or the solder.** The engineer picks up their own iron and solder. "Soldering iron" in the video is not a command for the arm.
 2. **The arm lets go only over the bench.** In the video "release" dropped the board. So "release" and "put it down" do the same thing: lower the board to the bench, then open the jaws.

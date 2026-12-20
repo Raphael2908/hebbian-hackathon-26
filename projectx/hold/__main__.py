@@ -1,63 +1,134 @@
-"""The arm as a third hand: it holds a part still while you solder it.
+"""The arm as the engineer's third hand: it holds a board while you solder it.
 
-uv run python -m projectx.hold                you put the part in the jaws. Enter grips and releases
-uv run python -m projectx.hold --sim-part     the bench simulator stands in for you, and measures the hold
-uv run python -m projectx.hold --real-arm     the same, on the real arm. Someone must watch it
+uv run python -m projectx.hold                type what the engineer would say
+uv run python -m projectx.hold --sim-part     the bench simulator plays the engineer, and measures
+uv run python -m projectx.hold --real-arm     the same as the first, on the real arm. Someone must watch it
+
+The commands: hold this, closer to me, further, lower, higher, release, put it down, stop.
 """
 
 import argparse
 import asyncio
 import sys
+import threading
 
 from projectx.agent import Problem
-from projectx.hold import Holder, bench_sim, hold_session
+from projectx.hold import STEP_MM, Holder, bench_sim, hold_session
 
 
 def show(line: str) -> None:
     print(f"    {line}", flush=True)
 
 
-async def ask(prompt: str) -> str:
+def ask() -> asyncio.Future:
+    """Read one typed line without blocking the arm, so "stop" gets through mid-move."""
+    loop = asyncio.get_running_loop()
+    answer = loop.create_future()
+
+    def read() -> None:
+        try:
+            text = input()
+        except EOFError:
+            text = "q"
+        try:
+            loop.call_soon_threadsafe(answer.set_result, text)
+        except RuntimeError:
+            pass  # the program already quit
+
+    threading.Thread(target=read, daemon=True).start()
+    return answer
+
+
+async def obey(holder: Holder, text: str) -> None:
     try:
-        return (await asyncio.to_thread(input, prompt)).strip().lower()
-    except EOFError:
-        return "q"
+        line = await holder.command(text)
+    except Problem as problem:
+        line = f"can't: {problem}"
+    print(f"\r    {line or 'not a hold command: ' + text}\n> ", end="", flush=True)
 
 
 async def by_hand(holder: Holder) -> int:
+    print("\nType what the engineer would say, then Enter. Keep fingers out of the jaws.")
+    print("  hold this | closer to me | further | lower | higher | release | stop | q to quit")
+    print("> ", end="", flush=True)
+    moving: asyncio.Task | None = None
+    typed = ask()
     while True:
-        print("\nPut the part between the jaws and keep your fingers out of them.")
-        if await ask("Press Enter to grip it, or type q to quit: "):
-            return 0
-        if not await holder.grip():
-            show("the jaws closed on nothing. Opening them again.")
-            await holder.release()
+        await asyncio.wait({typed, *([moving] if moving else [])}, return_when="FIRST_COMPLETED")
+        if moving and moving.done():
+            moving = None
+        if not typed.done():
             continue
-        show("gripped. Let go and check it sits firmly.")
-        print("\nThe arm now stays still. Solder away.")
-        await ask("When you're done, take hold of the part and press Enter to release it: ")
-        await holder.release()
-        show("released")
+        text = typed.result().strip()
+        if text.lower() in ("q", "quit"):
+            if moving:
+                await holder.stop()
+                await moving
+            return 0
+        typed = ask()
+        if "stop" in text.lower() or moving is None:
+            task = asyncio.create_task(obey(holder, text))
+            moving = moving or task
+            if task is not moving:
+                await task  # a stop, sent while the arm moves
+        elif text:
+            print('    the arm is still moving. Type "stop" to freeze it.\n> ', end="", flush=True)
 
 
 async def by_simulator(holder: Holder) -> int:
+    def moved_mm(before: dict) -> list[float]:
+        now = bench_sim.part()["position_mm"]
+        return [round(a - b, 1) for a, b in zip(now, before["position_mm"], strict=True)]
+
+    passed = True
+
+    def check(ok: bool, line: str) -> None:
+        nonlocal passed
+        passed = passed and ok
+        show(("" if ok else "FAIL: ") + line)
+
     show("the stand-in hand puts the part in the jaws")
     await bench_sim.give_part(holder.client, holder.arm_name)
     try:
-        if not await holder.grip():
-            show("FAIL: the jaws closed on nothing.")
-            return 1
-        show("gripped")
-        held = await bench_sim.measure_hold(show)
+        show(f'"hold this": {await holder.command("hold this")}')
+        check(await bench_sim.measure_hold(show), "the hold at rest and under a push")
+
         before = bench_sim.part()
-        await holder.release()
-        await asyncio.sleep(1.5)
-        fell = bench_sim.distance_mm(before, bench_sim.part()) > 15
-        show("released: the part fell from the open jaws" if fell else "FAIL: the part stuck")
+        await holder.command("lower, lower, lower")
+        await holder.command("closer to me")
+        await asyncio.sleep(0.6)
+        forward, _, up = moved_mm(before)
+        check(
+            abs(forward - STEP_MM) < 3 and abs(up + 3 * STEP_MM) < 3,
+            f'"lower, lower, lower" and "closer to me": the part moved {-up} mm down '
+            f"and {forward} mm closer",
+        )
+
+        lowering = asyncio.create_task(holder.command("put it down"))
+        await asyncio.sleep(0.5)
+        await holder.command("stop")
+        try:
+            await lowering
+            stopped = False
+        except Problem:
+            stopped = True
+        await asyncio.sleep(1.0)
+        jaws = {"position_mm": await holder._where()}
+        check(
+            stopped and holder.gripping and bench_sim.distance_mm(jaws, bench_sim.part()) < 25,
+            '"stop" in the middle of "put it down": the arm froze with the part in its jaws',
+        )
+
+        show(f'"put it down": {await holder.command("put it down")}')
+        await asyncio.sleep(1.0)
+        height = bench_sim.part()["position_mm"][2]
+        check(
+            not holder.gripping and height < 45,
+            f"the part is on the bench (its centre is {height:.0f} mm up) and the jaws are open",
+        )
     finally:
         bench_sim.reset()
-    passed = held and fell
-    print("\nPASS: the simulated arm holds the part." if passed else "\nFAIL. See above.")
+    print("\nPASS: the simulated arm holds, steps, stops and puts down." if passed else "\nFAIL.")
     return 0 if passed else 1
 
 
@@ -72,13 +143,13 @@ async def hold(options: argparse.Namespace) -> int:
             return await (by_simulator(holder) if options.sim_part else by_hand(holder))
         finally:
             if holder.gripping:
-                show("the jaws still grip. Take the part: the arm is going home.")
+                show("the jaws still grip. Take the board: the arm is going home.")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(
         prog="python -m projectx.hold",
-        description="The arm holds a part still while you solder it.",
+        description="The arm holds a board while you solder it.",
     )
     parser.add_argument(
         "--sim-part",
