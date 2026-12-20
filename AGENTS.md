@@ -81,6 +81,7 @@ Python is managed by [uv](https://docs.astral.sh/uv/). `README.md` has the full 
 | Add a package | `uv add NAME`, then sync |
 | Save a camera frame for work without the arm | `uv run rua camera snapshot NAME --out fixtures/FILE.jpg` |
 | Add a phone as a camera (a person must scan the QR code) | `uv run scripts/phone_camera.py [NAME]` |
+| Reach the Raspberry Pi's RUA server through an SSH tunnel (needs a Pi login) | `./scripts/pi_tunnel.sh USER@PI_ADDRESS` |
 
 There is no test suite, on purpose. The only check is the quick one inside `scripts/sync.sh` (`uv run ruff check`), which catches syntax errors and undefined names in the files you changed.
 
@@ -120,8 +121,9 @@ Our add-on is the domain check, such as knowing what a good solder joint looks l
 - **RUA's own agent guides** are in `.agents/skills/` (`rua-sdk`, `rua-cli`, `rua-setup`). Read `rua-sdk` before writing SDK code. For anything deeper, read the RUA docs at the `v0.3.0` tag, or the checkout at `../rua` if it exists.
 - **Layers:** our GPT agent plans. The RUA runtime checks and runs "jobs" (ordered steps) against live arm feedback. The motor controller moves the arm. Each run can be recorded (MCAP) and replayed in RUA's browser viewer.
 - **Sessions:** connect before enabling an arm or moving it, and disable the arm and disconnect when done. In Python that's `async with RuaClient() as client, client.session():`. Sessions are recorded unless you pass `record=False`.
-- **Real arm:** hackathon arms come through Hebbian RUA Cloud. `README.md` has the sign-in steps. The `rua` command remembers the sign-in, but the SDK needs `RUA_API_URL`, `RUA_ROBOT` and `RUA_API_TOKEN`.
+- **Real arm:** it is plugged into a Raspberry Pi that runs RUA for it. RUA's server only takes calls from its own computer, so we reach it through Hebbian RUA Cloud, or through `./scripts/pi_tunnel.sh` if we have a login for the Pi. `README.md` has both. For the cloud, the `rua` command remembers the sign-in, but the SDK needs `RUA_API_URL`, `RUA_ROBOT` and `RUA_API_TOKEN`.
 - **No arm:** `./scripts/sim.sh` starts a simulated SO-101 at `http://127.0.0.1:8792`, the default when `RUA_API_URL` isn't set. Its cameras are `sim_overview` and `sim_wrist`.
+- **Simulator or real arm?** A tunnel to the Pi puts the real arm at the simulator's address, so the address doesn't tell. `uv run scripts/check_env.py` says which one is there. `projectx.agent` asks the server too, and refuses a real arm without `--real-arm`.
 - **Reference agent:** `examples/python/agent_quickstart.py` in the RUA repo. It takes `--provider openai` and one `--camera` flag per camera, and defaults to the model `gpt-6.3-astra`.
 
 ### Cameras

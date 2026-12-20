@@ -26,7 +26,7 @@ async with connect() as bench:  # several requests in one sitting
 uv run python -m projectx.agent "lift the gripper 5 cm and open it"
 ```
 
-It needs `OPENAI_API_KEY`, `CAMERA_OVERHEAD` and `CAMERA_WRIST` in `.env`, and an arm: the simulator (`./scripts/sim.sh`) or the real one. A real arm only moves with `--real-arm`, and only with a person watching it.
+It needs `OPENAI_API_KEY`, `CAMERA_OVERHEAD` and `CAMERA_WRIST` in `.env`, and an arm: the simulator (`./scripts/sim.sh`) or the real one. A real arm only moves with `--real-arm`, and only with a person watching it. The lane asks the server which it is: only our simulator reports a robot named `so101-mujoco`. Anything else counts as real, including the Raspberry Pi's server reached through a tunnel at `127.0.0.1`.
 
 ## To do
 

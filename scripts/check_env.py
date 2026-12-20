@@ -134,10 +134,18 @@ def check_arm(sdk: str) -> bool:
     robots = report.get("robots", {})
     available = robots.get("available") or []
     if robots.get("status") != "ok" or not available:
-        bad(
-            f"no robot is available ({robots.get('detail', 'none assigned')})",
-            "run `uv run rua arms robots`, then `uv run rua select ROBOT_ID`",
-        )
+        detail = str(robots.get("detail", "none assigned"))
+        if "only local loopback callers" in detail:
+            bad(
+                f"the RUA server at {api_url} only takes calls from its own computer",
+                "reach the arm through RUA Cloud, or open a tunnel to the Raspberry Pi with "
+                "./scripts/pi_tunnel.sh USER@PI_ADDRESS (see README.md)",
+            )
+        else:
+            bad(
+                f"no robot is available ({detail})",
+                "run `uv run rua arms robots`, then `uv run rua select ROBOT_ID`",
+            )
         return False
     selected = (robots.get("selected") or {}).get("id")
     if selected is None and len(available) > 1:
@@ -192,30 +200,42 @@ def check_arm(sdk: str) -> bool:
     return True
 
 
-async def read_state() -> list[str]:
+async def read_state() -> tuple[str, list[str]]:
     from hebbian_rua import RuaClient
 
     async with RuaClient(bearer_token=os.environ.get("RUA_API_TOKEN") or None) as client:
         state = await client.state()
-        return [
+        arms = [
             f"{arm.arm}: mode {arm.mode}, "
             + ("joints measured" if arm.measured_joints else "no joint feedback yet")
             for arm in state.arms
         ]
+        return getattr(state, "robot", None) or "unnamed", arms
 
 
 def check_sdk_connection() -> None:
     print("Arm (through the Python SDK, as our agent will connect)")
     try:
-        arms = asyncio.run(asyncio.wait_for(read_state(), timeout=20))
+        robot, arms = asyncio.run(asyncio.wait_for(read_state(), timeout=20))
     except Exception as error:  # noqa: BLE001 - report whatever the SDK raised
         bad(
             f"the SDK could not read the arm ({type(error).__name__}: {error})"[:400],
-            "for a cloud arm, set RUA_API_URL, RUA_ROBOT and RUA_API_TOKEN in .env (see README.md)",
+            "for a cloud arm, set RUA_API_URL, RUA_ROBOT and RUA_API_TOKEN in .env. For a "
+            "tunnel to the Raspberry Pi, leave them out (see README.md)",
         )
         return
     for arm in arms:
         ok(arm)
+    # Only our simulator reports a robot named "...mujoco". A tunnel to the Pi puts the
+    # real arm at 127.0.0.1 too, so the address alone doesn't tell them apart.
+    sdk_url = os.environ.get("RUA_API_URL") or LOCAL_API
+    if same_origin(sdk_url, LOCAL_API) and "mujoco" in robot.lower():
+        note(f"this is the simulator ({robot}). Nothing real will move")
+    else:
+        note(
+            f"this is a REAL arm ({robot}). Our app moves it only with --real-arm, "
+            "and only with a person watching"
+        )
 
 
 def main() -> int:

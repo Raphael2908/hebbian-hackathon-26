@@ -15,7 +15,7 @@ import asyncio
 import json
 import os
 from collections.abc import AsyncGenerator, Callable, Mapping, Sequence
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
@@ -314,8 +314,33 @@ async def _park(arm, say: Callable[[str], None]) -> None:
     say("warning: when it is clear, run: uv run rua connect && uv run rua disable")
 
 
-def is_real_arm(url: str) -> bool:
-    return urlsplit(url).hostname not in ("127.0.0.1", "localhost", "::1")
+LOCAL_HOSTS = ("127.0.0.1", "localhost", "::1")
+NEEDS_A_WATCHER = (
+    "Someone must be watching the arm, with the power cutoff in reach. "
+    "Then run this again with --real-arm."
+)
+
+
+def _explain(error: Exception, host: str | None) -> str:
+    """Why the arm's server turned us away, and what to do about it."""
+    text = _one_line(str(error), 300)
+    if "only local loopback callers" in text:
+        return (
+            f"the arm's server at {host} only takes calls from its own computer. Reach it "
+            "through RUA Cloud, or open a tunnel to the Raspberry Pi with "
+            './scripts/pi_tunnel.sh (see "Connect to an arm" in README.md).'
+        )
+    if "401" in text or "403" in text:
+        return (
+            f"the arm's server at {host} refused us ({text}). Sign in with "
+            "`uv run rua auth login` and check RUA_API_TOKEN in .env."
+        )
+    if "record" in text.lower():
+        return f"the arm's server can't record this session ({text}). Try --no-record."
+    return (
+        f"could not connect to the arm's server at {host} ({type(error).__name__}: {text}). "
+        "Run: uv run scripts/check_env.py"
+    )
 
 
 @asynccontextmanager
@@ -323,6 +348,10 @@ async def connect(
     *, real_arm: bool = False, record: bool | None = None, say: Callable[[str], None] = print
 ) -> AsyncGenerator[Bench]:
     """Connect to the arm and enable it. On the way out, send it home and power it off.
+
+    A real arm needs real_arm=True. The server says which it is: only our simulator
+    reports a robot named "...mujoco". A tunnel to the Raspberry Pi puts the real arm
+    at 127.0.0.1 too, so the address alone doesn't tell.
 
     RUA records the session unless record is False. Left as None, it records a real
     arm and not the simulator, which can't record.
@@ -337,38 +366,52 @@ async def connect(
             "See the camera names with: uv run rua camera list"
         )
     url = os.environ.get("RUA_API_URL") or LOCAL_API
-    if is_real_arm(url) and not real_arm:
-        raise Problem(
-            f"{urlsplit(url).hostname} is a real arm. Someone must be watching it, with the "
-            "power cutoff in reach. Then run this again with --real-arm."
-        )
-    if record is None:
-        record = is_real_arm(url)
+    host = urlsplit(url).hostname
+    if host not in LOCAL_HOSTS and not real_arm:
+        raise Problem(f"{host} is a real arm. {NEEDS_A_WATCHER}")
     model = os.environ.get("OPENAI_MODEL") or DEFAULT_MODEL
     try:
-        async with RuaClient(bearer_token=os.environ.get("RUA_API_TOKEN") or None) as client:
-            streaming = await client.camera_names()
-            missing = [name for name in (overhead, wrist) if name not in streaming]
-            if missing:
-                raise Problem(
-                    f"camera {' and '.join(missing)} is not streaming "
-                    f"(streaming now: {', '.join(streaming) or 'none'}). "
-                    "For a phone, run: uv run scripts/phone_camera.py NAME"
+        async with AsyncExitStack() as stack:
+            try:
+                client = await stack.enter_async_context(
+                    RuaClient(bearer_token=os.environ.get("RUA_API_TOKEN") or None)
                 )
-            arm_name = await client.resolve_arm_name()
-            async with client.session(record=record):
+                robot_name = getattr(await client.state(), "robot", None) or "unnamed"
+                simulated = host in LOCAL_HOSTS and "mujoco" in robot_name.lower()
+                if not simulated and not real_arm:
+                    raise Problem(
+                        f"the server at {host} drives a real arm ({robot_name}), not our "
+                        f"simulator. {NEEDS_A_WATCHER}"
+                    )
+                streaming = await client.camera_names()
+                missing = [name for name in (overhead, wrist) if name not in streaming]
+                if missing:
+                    raise Problem(
+                        f"camera {' and '.join(missing)} is not streaming "
+                        f"(streaming now: {', '.join(streaming) or 'none'}). "
+                        "For a phone, run: uv run scripts/phone_camera.py NAME"
+                    )
+                arm_name = await client.resolve_arm_name()
+                await stack.enter_async_context(
+                    client.session(record=not simulated if record is None else record)
+                )
                 arm = client.arm(arm_name)
                 if (await arm.state()).mode != ArmMode.holding:
                     enabled = await arm.enable()
                     if not enabled.completed:
                         raise Problem(f"could not enable the arm: {enabled}")
-                say(f"connected to arm {arm_name} at {urlsplit(url).hostname}, using {model}")
-                try:
-                    yield Bench(client, arm_name, overhead, wrist, model)
-                finally:
-                    await _park(arm, say)
+            except Problem:
+                raise
+            except Exception as error:
+                raise Problem(_explain(error, host)) from error
+            kind = "the simulator" if simulated else f"a REAL arm ({robot_name})"
+            say(f"connected to {kind}: arm {arm_name} at {host}, using {model}")
+            try:
+                yield Bench(client, arm_name, overhead, wrist, model)
+            finally:
+                await _park(arm, say)
     except ConnectionError as error:
-        raise Problem(f"lost the connection to the arm's server at {url} ({error})")
+        raise Problem(f"lost the connection to the arm's server at {host} ({error})")
 
 
 async def run(

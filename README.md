@@ -53,9 +53,21 @@ If you run two agents on one laptop, give the second one its own copy of the rep
 
 ## Connect to an arm
 
-Hackathon arms are handed out through Hebbian RUA Cloud. These steps follow RUA's [cloud quickstart](https://github.com/Hebbian-Robotics/rua/blob/v0.3.0/docs/cloud-quickstart.md). We couldn't test them before the event, because they need an account from the organisers.
+At the event, the arm is plugged into a Raspberry Pi, which runs RUA's software for it. Our laptops never plug into the arm. They talk to RUA's server, and that server only takes calls from its own computer, so there are two ways in. Ask the organisers which one we have.
 
-1. Open the dashboard link from the organisers, create your account and accept the workspace invite.
+- **Through Hebbian RUA Cloud.** The Pi reports to RUA Cloud and we sign in there. This is what RUA's guide for events describes. Follow [Through RUA Cloud](#through-rua-cloud).
+- **Through a tunnel to the Pi.** Only if the organisers give us a login for the Pi. Follow [Through a tunnel to the Pi](#through-a-tunnel-to-the-pi).
+
+Two things follow from the Pi being the arm's computer:
+
+- A USB camera goes into the Pi, not a laptop, and the organisers have to name it on the Pi's server. A phone needs no cable: see [Use an iPhone as a camera](#use-an-iphone-as-a-camera).
+- Our code runs on our laptops, which have the microphone and the screen. It could run on the Pi, but we haven't tried. RUA's build for the Pi needs glibc 2.39 or newer (Raspberry Pi OS based on Debian 13, or Ubuntu 24.04).
+
+### Through RUA Cloud
+
+These steps follow RUA's [cloud quickstart](https://github.com/Hebbian-Robotics/rua/blob/v0.3.0/docs/cloud-quickstart.md). We couldn't test them before the event, because they need an account from the organisers.
+
+1. Open <https://app.hebbianrobotics.com>, sign in with the email the organisers have for you and accept the workspace invite. If it says "You're not on the beta list yet", that email isn't approved: ask the organisers to approve it.
 
 2. Sign in, find our robot and select it.
 
@@ -83,6 +95,22 @@ Hackathon arms are handed out through Hebbian RUA Cloud. These steps follow RUA'
    The token is shown once. Treat it like a password. A token from `rua auth token` also works, but it expires, so don't use one for the demo.
 
 4. Run `uv run scripts/check_env.py`.
+
+### Through a tunnel to the Pi
+
+We haven't tried this on a real Pi. It rests on how RUA's server works: it only answers calls that arrive from its own computer, on its own port, and an SSH tunnel makes our calls arrive that way.
+
+1. Get the Pi's address and login from the organisers.
+2. Stop the simulator if it's running. Then open the tunnel in its own terminal and leave it open:
+
+   ```sh
+   ./scripts/pi_tunnel.sh USER@PI_ADDRESS
+   ```
+
+3. Keep `RUA_API_URL`, `RUA_ROBOT` and `RUA_API_TOKEN` commented out in `.env`. The Pi's server now answers at `http://127.0.0.1:8792`, where the simulator normally is. No sign-in is needed.
+4. Run `uv run scripts/check_env.py`. Its last line says whether that address is the simulator or the real arm.
+
+Only one laptop should hold the tunnel and drive the arm at a time.
 
 ### If the check says the versions differ
 
