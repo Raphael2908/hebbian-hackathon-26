@@ -3,7 +3,7 @@
     if easter.heard(text):                            the phrase, even when the speech model
         line = await easter.wiggle(holder, say=show)  gets "Jarvis" wrong or drops it
 
-wiggle() moves the jaws about 100 mm up and down, twice, and ends where it started. It works
+wiggle() moves the jaws about 100 mm up and down, BOBS times (7), and ends where it started. It works
 with or without a board in the jaws, and never opens them. It moves the arm only through the
 hold lane's act("higher") and act("lower"), so every 10 mm step is checked with the arm
 first, stays inside the hold lane's height limits and keeps its speed cap. When the limits
