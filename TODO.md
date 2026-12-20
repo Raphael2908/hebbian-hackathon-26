@@ -1,6 +1,6 @@
 # To do: the full test
 
-Handover first written on 20 Dec at 12:05 PM by Raphael's Claude Code session. Brought up to date at 2:40 PM for the 3:30 PM code freeze. Read `AGENTS.md` first for the rules, then this file, then `use-case-20-dec-26.md` for the use case and Raphael's decisions.
+Handover first written on 20 Dec at 12:05 PM by Raphael's Claude Code session. Brought up to date at 2:45 PM for the 3:30 PM code freeze. Read `AGENTS.md` first for the rules, then this file, then `use-case-20-dec-26.md` for the use case and Raphael's decisions.
 
 Keep this file current: tick an item off or rewrite it in the same sync as the work.
 
@@ -16,21 +16,21 @@ One run on the real arm, with Raphael at the bench:
 
 ## Where things stand
 
-Updated at 2:40 PM for the 3:30 PM code freeze.
+Updated at 2:45 PM for the 3:30 PM code freeze. Everything below has run on the real arm since 2:40 PM unless it says otherwise.
 
-| Piece | State on 20 Dec, 2:40 PM | Proof |
+| Piece | State on 20 Dec, 2:45 PM | Proof |
 | --- | --- | --- |
 | Reaching the real arm | Works, through RUA Cloud. This laptop's `rua` command is signed in | `./scripts/real_arm.sh uv run scripts/check_env.py` passes every arm check |
 | Jaws on the real arm | Open and close | `--jaws-only --real-arm`, 11:54 AM |
 | Moving the real arm | Works. About 1 mm of error on a small move, and it sits about 10 mm low at the hold spot. It moves with a component held: at 2:25 PM it held a screwdriver and moved it on "move it to the left" and "pass me the screwdriver" | `projectx/hold/README.md`, "What the real arm showed" |
 | Gripping a real component | Works. 1:46 PM: Raphael's component, on "Hold it". 2:23 PM: "Pick up the marker" picked the marker off the bench and lifted it. "Grab the screwdriver" went to the spot and closed on nothing: the screwdriver lay across the jaws | Real-arm runs, 1:46 PM to 2:25 PM |
 | Voice | Raphael speaks, `gpt-transcribe` writes it down, and GPT (`gpt-6.3-astra`) works out what he means in any words | Real-arm runs since 1:46 PM |
-| Fixed moves | grip, put down, let go, closer, further, lower, higher, left, right. Each is a checked 10 mm step through the `hold` lane, with no GPT planning | `projectx/hold/README.md` |
-| Anything else | Since 2:22 PM GPT writes the whole move as a short script in one reply: open, close, `go(x, y, z)`, put down, say, and from about 2:35 PM roll, tilt and swing. `App.script` runs it through the `hold` lane, so every pose is still checked first | `projectx/app/README.md` |
-| Top-down camera | Raphael's iPhone on a stand, read through the laptop as `laptop:iPhone Camera`, 1280 x 720 | `uv run python -m projectx.camera` lists what macOS sees |
+| Fixed moves | grip, put down, let go, closer, further, lower, higher, left, right. Since 2:39 PM GPT picks the distance in mm (about 10 for a touch, 40 for a plain move, 100 or more for out of the way, 250 at most) and the arm does it as one move, not 10 mm steps. The `hold` lane's fences are only an outer limit: 120 to 360 mm out, 30 to 220 mm up. Every pose is still asked of the arm first, at 30 degrees a second | `projectx/hold/README.md` |
+| Anything else | Since 2:22 PM GPT writes the whole move as a short script in one reply: open, close, `go(x, y, z)`, put down, say, and from about 2:35 PM roll, tilt and swing. `App.script` runs it through the `hold` lane, so every pose is still checked first. Since 2:37 PM GPT acts on plain requests and refuses only when the thing isn't in the picture or the lines can't do it, and a script may `open()` the jaws where they are. Roll, tilt and swing (`Holder.turn`) haven't run on the real arm yet | `projectx/app/README.md` |
+| Top-down camera | Raphael's iPhone on a stand, read through the laptop as `laptop:iPhone Camera`, 1280 x 720. No fixed picture-to-mm scale: the stand got nudged at about 2:30 PM and a pick-up missed by 60 mm, so GPT measures from the jaws in each picture, as the 2:23 PM marker pick-up did | `uv run python -m projectx.camera` lists what macOS sees |
 | Gripper camera | Streams as `host4_arm5_wrist`, 320 x 240. Off the page and out of GPT's call for each phrase since 2:13 PM, to save time | `uv run rua camera list` |
 | The engineer's page | http://127.0.0.1:8765/: the mic, the top-down picture, GPT's warnings and joint checks | `projectx/app/README.md` |
-| Joint check | Built: the `checks` lane, and `projectx/app/joint_check.py`, which crops the top-down frame to the held board first. "I'm done" lifts the board towards the camera and checks it. Tried only on frames where the joints don't show: it said UNCLEAR, as it should | `uv run python -m projectx.checks PHOTO.jpg` |
+| Joint check | Built: the `checks` lane, and `projectx/app/joint_check.py`, which crops the top-down frame to the held board first. "I'm done" lifts the board towards the camera and checks it. "I'm done" (`App.inspect`) hasn't run on the real arm yet. The check alone was tried on frames where the joints don't show: it said UNCLEAR, as it should | `uv run python -m projectx.checks PHOTO.jpg` |
 | Easter egg | "Jarvis, jerk it a little" bobs the jaws about 100 mm up and down 7 times. Tried on the simulator only | `projectx/app/easter.py` |
 | Tidy-up (the wow factor) | Not built | |
 
@@ -46,6 +46,8 @@ Updated at 2:40 PM for the 3:30 PM code freeze.
 | 2:27 PM | "Let go" opens the jaws where they are. "Put it down" lowers the board to the bench first |
 | 2:30 PM | "I'm done" starts the joint check |
 | 2:31 PM | GPT may rotate the arm |
+| 2:37 PM | "Why is GPT rejecting simple safe requests": GPT acts on plain requests and refuses only when the thing isn't in the picture or its lines can't do it. A script may open the jaws where they are |
+| 2:39 PM | "Too many guard rails, it keeps moving in steps, let it decide how much to move": GPT picks each move's distance in mm, up to 250, and the arm does it as one move. The fixed limits are only an outer fence |
 
 **An assumption Raphael hasn't confirmed:** the engineer stands behind the arm's base, as the top-down picture shows, so "closer" is towards the base and the engineer's left is +y.
 
@@ -67,6 +69,8 @@ Updated at 2:40 PM for the 3:30 PM code freeze.
 - [x] Left and right, since 2:22 PM. Raphael asked for "move the arm to the left" at 2:11 PM, and the app refused it then because GPT didn't move a held board.
 - [x] After a GPT run, the arm reads back its real jaw angle as well as its position. "Put the board down" failed twice at 2:12 PM because it kept the old angle, which the sagged arm couldn't reach.
 - [x] "Release": "let go" opens the jaws where they are, "put it down" lowers first. Raphael's decision, 2:27 PM.
+- [x] GPT picks the distance and the arm makes one move, since 2:39 PM. The fences are 120 to 360 mm out and 30 to 220 mm up.
+- [ ] Not run on the real arm yet: roll, tilt and swing (`Holder.turn`, a `joints_degrees` goal), and "I'm done" (`App.inspect`).
 - [ ] Not recorded on the real arm yet: a "stop" in the middle of a move.
 - [ ] **Keep the bench clear under the hold spot.** The board comes down about 300 mm in front of the arm's base.
 - [ ] **Read the height back after each step.** RUA says "reached" even when the arm has sagged: it sagged 11 mm on one 50 mm move.
@@ -92,8 +96,8 @@ Updated at 2:40 PM for the 3:30 PM code freeze.
 ### F. After the full test
 
 - [x] The `checks` lane, built by Raphael's other Claude session at 2:03 PM. GPT reports gaps, bridges and too much solder, and the code sets the verdict: a gap or a bridge fails, too much solder warns, joints it can't see are UNCLEAR. It works on any photo.
-- [x] "I'm done" and "check for me": `App.inspect()` lifts the held board over the hold spot towards the camera, waits 1.5 s, takes the top-down frame and calls `check_now()`, which crops to the board and enlarges it.
-- [ ] A real verdict from the top-down camera. At 1280 px across the bench a board is about 70 px wide, and even at 1080p a 1.5 mm joint would be about 5 px, so UNCLEAR is the honest answer and the page says to hold the solder side about 10 cm under the phone. The resolution stays at 720p for the freeze: `PICTURE`'s pick-up scale was measured on it. A phone photo close up goes through `uv run python -m projectx.checks PHOTO.jpg`.
+- [x] "I'm done" and "check for me": `App.inspect()` lifts the held board over the hold spot towards the camera, waits 1.5 s, takes the top-down frame and calls `check_now()`, which crops to the board and enlarges it. Built, not yet run on the real arm.
+- [ ] A real verdict from the top-down camera. At 1280 px across the bench a board is about 70 px wide, and even at 1080p a 1.5 mm joint would be about 5 px, so UNCLEAR is the honest answer and the page says to hold the solder side about 10 cm under the phone. The resolution stays at 720p for the freeze, so pick-ups don't change before the demo. A phone photo close up goes through `uv run python -m projectx.checks PHOTO.jpg`.
 - [ ] The wow factor: the arm tidies the workstation. Not built.
 
 ## How to run things
@@ -124,7 +128,8 @@ Updated at 2:40 PM for the 3:30 PM code freeze.
 - **With two agents in one folder, sync only your own files:** `./scripts/sync.sh "what changed" PATH...`.
 - **The iPhone's first frame after the camera opens is black.** Throw it away. `check_env.py` fails on a blank picture.
 - **The iPhone can stop giving video.** At 2:16 PM it gave none for about 3 minutes, and ffmpeg said "Selected pixel format (yuv420p) is not supported by the input device". It came back by itself.
-- **Picture-to-mm numbers only hold while the phone stays put.** `PICTURE` in `projectx/app/__main__.py` was measured with the phone where it stood at 2:23 PM, and `ZOOM_CENTRE` in `projectx/app/joint_check.py` at 2:35 PM. Move the phone and both are wrong.
+- **A fixed picture-to-mm scale breaks when the phone moves.** The stand got nudged at about 2:30 PM and a pick-up missed by 60 mm. GPT now measures from the jaws in each picture. `ZOOM_CENTRE` in `projectx/app/joint_check.py` (measured at 2:35 PM) still assumes the phone stays put: if the joint-check zoom misses the board, measure it again.
+- **The speech model can mishear.** It wrote "head" for "hand" twice: "move it to where my head is".
 - **One simulator at a time.** Two agents on `127.0.0.1:8792` knock each other's jobs out with "arm is busy". Ask before you use one someone else started.
 - **If `$kt` in Codex loads something unrelated,** a personal skill with the same name is hiding the repo's copy. Read this file and `AGENTS.md` directly.
 

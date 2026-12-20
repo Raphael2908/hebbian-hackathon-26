@@ -33,9 +33,10 @@ A 4 by 4 push-button keypad on a green board with a row of header pins along one
 | The engineer says | What the arm does |
 | --- | --- |
 | "Hold this", "Hold it" | Closes the jaws on the board |
-| "Release", "Put it down" | Lowers the board to the bench, then opens the jaws. It never lets go in the air |
-| "Closer to me" | Moves the board 10 mm towards the engineer |
-| "Lower" | Moves the board 10 mm down. Said again, it moves another 10 mm |
+| "Put it down" | Lowers the board to the bench, then opens the jaws |
+| "Release", "Let go" | Opens the jaws where they are (changed at 2:27 PM: it used to lower first) |
+| "Closer to me" | Moves the board towards the engineer, by a distance GPT picks (changed at 2:39 PM: it used to be 10 mm) |
+| "Lower" | Moves the board down, by a distance GPT picks: about 10 mm for a touch, 40 for a plain move, 250 at most |
 | "Stop" | Freezes at once and keeps its grip |
 | "Check for me", "Is it OK?" | Shows both sides of the board to the camera, checks the joints and says the answer |
 
@@ -52,17 +53,19 @@ The video has only "closer" and "lower". "Further" and "higher" are the obvious 
 | `app` | Typed requests to GPT | Join the lanes: a spoken command in, an arm move or a spoken answer out |
 | `agent` | GPT plans and drives the arm | Probably not in this loop. A GPT turn takes a few seconds, too slow for "lower, lower, lower". Use it only for requests outside the list |
 
-The fixed commands should go straight to an arm move, with no GPT in between. That is Raphael's agent's suggestion, not a team decision yet.
+The fixed commands should go straight to an arm move, with no GPT in between. That is Raphael's agent's suggestion, not a team decision yet. *Not what was built: since 1:48 PM GPT reads every phrase, and since 2:39 PM it also picks how far each move goes.*
 
 ## Decided
 
 Raphael settled these on 20 Dec at about 11:35 AM.
 
 1. **The arm holds the component, not the iron or the solder.** The engineer picks up their own iron and solder. "Soldering iron" in the video is not a command for the arm.
-2. **The arm lets go only over the bench.** In the video "release" dropped the board. So "release" and "put it down" do the same thing: lower the board to the bench, then open the jaws.
-3. **A step is 10 mm, and the arm has limits** it won't step past.
+2. **The arm lets go only over the bench.** In the video "release" dropped the board. So "release" and "put it down" do the same thing: lower the board to the bench, then open the jaws. *Changed at 2:27 PM: "let go" opens the jaws where they are, and "put it down" still lowers first.*
+3. **A step is 10 mm, and the arm has limits** it won't step past. *Changed at 2:39 PM ("too many guard rails, it keeps moving in steps, let it decide how much to move"): GPT picks each move's distance, up to 250 mm, and the arm does it as one move. The limits are only an outer fence, 120 to 360 mm out and 30 to 220 mm up, and every pose is still checked with the arm first.*
 4. **The stop word is "stop".**
 5. **When something goes wrong, GPT replies to the engineer on the app's screen.** The arm doesn't speak.
+
+Later the same day, while testing on the real arm (the times are in `TODO.md`): speech is general and GPT works out what the engineer means (1:48 PM); "I'm done" starts the joint check (2:30 PM); GPT may rotate the arm (2:31 PM); and GPT acts on plain requests instead of refusing them (2:37 PM).
 
 ## What a bad joint looks like
 
