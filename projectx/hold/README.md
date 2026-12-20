@@ -29,16 +29,17 @@ The `app` lane relies on `holder.position = None` and on `holder.gripping`. Keep
 | The engineer says | The arm |
 | --- | --- |
 | "hold this", "hold it" | Closes the jaws. If they close on nothing, it opens them again and raises `Problem` |
-| "closer to me", "further" | Moves 10 mm towards its base, or away. We take it that the engineer stands behind the arm's base: the top-down picture shows their hands coming in from there. **Not confirmed by Raphael** |
-| "left", "right" (through `act()` only) | Moves 10 mm to the arm's left (+y) or right |
+| "closer to me", "further" | Moves away from its base, or towards it. The engineer stands in front of the jaws and faces the arm (Raphael, 2:53 PM, after the station was reset). Until then they stood behind the base and these went the other way. `act(action, times)` moves `times` x 10 mm as one move |
+| "left", "right" (through `act()` only) | Moves to the engineer's left, which is the arm's right (-y), or to their right |
 | "let go", "release" | Opens the jaws where they are. Raphael's decision at 2:27 PM: the engineer has hold of the thing |
-| "lower", "higher" | Moves 10 mm down or up |
+| "lower", "higher" | Moves down or up |
 | "lower, lower, lower" | A word said several times is that many steps |
 | "release", "put it down" | Lowers the board to 60 mm above the bench in stages, opens the jaws, and goes back to the hold spot |
 | "stop", anywhere in the words | Freezes at once and keeps its grip. A command that was running ends with `Problem` |
 
-- **Limits.** The jaws stay between 200 and 320 mm in front of the base and between 80 and 200 mm above the bench. A step past a limit raises `Problem`. The hold spot is at the near, top corner, so "closer to me" and "lower" work from the start.
-- **The arm moves a held board only inside `command()`.** It never lets go in the air.
+- **Limits.** Only an outer fence since 2:39 PM, when Raphael asked for fewer guard rails: 120 to 360 mm in front of the base and 30 to 220 mm above the bench. A move past the fence stops at it. What really stops a move is the arm: every pose is asked of it first.
+- **Turns.** `turn("roll" | "tilt" | "swing", degrees)` moves one joint: the wrist's roll (180 at most), the wrist's pitch (45, positive tips the jaws up) or the base (90, positive to the arm's left). A turn past a joint's limit goes as far as the limit allows. `flip()` turns what the jaws hold upside down and gives the degrees to turn back by. Each turn sends the joints as the arm measures them, so the arm settles a millimetre or two lower each time (simulator, 2:52 PM).
+- **Checked on the bench simulator, 2:51 PM:** swing +30 moved the jaws 79 mm to the arm's left, tilt +45 tipped them up, a roll and a flip of 180 and back, moves of up to 160 mm as one move, and the lift to 220 mm, flip, flip back and return that "I'm done" does. On the real arm only `roll(90)` has run.
 - **To stop a move, call `stop()` or `command("stop")` from another task** while the first `command()` is still running. `__main__.py` shows how.
 - `holder.gripping` says whether the jaws hold something now.
 - `hold_session()` enables the arm. On the way out it sends the arm home and powers it off, like the agent lane's `connect()`. A real arm needs `real_arm=True`.
