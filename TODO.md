@@ -48,8 +48,9 @@ Updated at 2:45 PM for the 3:30 PM code freeze. Everything below has run on the 
 | 2:31 PM | GPT may rotate the arm |
 | 2:37 PM | "Why is GPT rejecting simple safe requests": GPT acts on plain requests and refuses only when the thing isn't in the picture or its lines can't do it. A script may open the jaws where they are |
 | 2:39 PM | "Too many guard rails, it keeps moving in steps, let it decide how much to move": GPT picks each move's distance in mm, up to 250, and the arm does it as one move. The fixed limits are only an outer fence |
+| 2:53 PM | "Now I am in front of the claw": the engineer faces the arm from in front of the jaws. "Closer" is +x, their left is -y |
 
-**An assumption Raphael hasn't confirmed:** the engineer stands behind the arm's base, as the top-down picture shows, so "closer" is towards the base and the engineer's left is +y.
+**Which way is "closer", confirmed by Raphael at 2:53 PM** ("now I am in front of the claw"): the engineer stands in front of the jaws, facing the arm. So "closer to me" is away from the base (+x), the engineer's left is the arm's right (-y), and their right is +y. `STEPS` and `SIDEWAYS` in `projectx/hold/` and one sentence in `PLAN` follow this since 2:55 PM.
 
 ## To do, in order
 

@@ -149,7 +149,7 @@ Our add-on is the domain check, such as knowing what a good solder joint looks l
 - A phone feed is 720p at 15 frames a second, and it stops if the phone locks or its one-hour invite runs out. Before a run, check the camera is listed as available by `uv run rua camera list`. If a camera is missing, say so and stop. Don't carry on with an old frame.
 - Invite links, QR codes and tokens are secrets. Never print, log or commit them.
 - **The iPhone as the top-down camera:** its first frame after opening is black. At 2:16 PM on 20 Dec it gave no video for about 3 minutes (ffmpeg: "Selected pixel format (yuv420p) is not supported by the input device") and then came back. There is no fixed picture-to-mm scale: the stand got nudged at about 2:30 PM and a pick-up missed by 60 mm, so GPT measures from the jaws in each picture. `ZOOM_CENTRE` in `projectx/app/joint_check.py` still assumes the phone stays put.
-- **Which way is "closer"** is an assumption Raphael hasn't confirmed: the engineer stands behind the arm's base, as the top-down picture shows, so "closer" is towards the base and their left is +y.
+- **Which way is "closer"**, confirmed by Raphael at 2:53 PM on 20 Dec: the engineer stands in front of the jaws, facing the arm. So "closer to me" is away from the base (+x), the engineer's left is the arm's right (-y), and their right is +y.
 
 ### Model tools
 
