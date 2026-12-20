@@ -125,6 +125,7 @@ SAID = {
     "unable": "the arm can't do that",
     "task": "GPT works it out",
     "check": "check the joints",
+    "stop": "stop",
 }
 SET_DOWN = (
     "Set down what the jaws hold: lower it straight down until it rests on the bench, open the "
