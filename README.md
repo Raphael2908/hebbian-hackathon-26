@@ -98,6 +98,8 @@ These steps follow RUA's [cloud quickstart](https://github.com/Hebbian-Robotics/
 
 4. Run `uv run scripts/check_env.py`.
 
+**A shortcut for step 3:** `./scripts/real_arm.sh COMMAND...` runs one command with those three settings filled in, using a token that lasts under an hour, so nothing long-lived sits in `.env`. For example, `./scripts/real_arm.sh uv run scripts/check_env.py`. On 20 Dec at 11:54 AM this is how we first moved the real arm.
+
 ### Through a tunnel to the Pi
 
 We haven't tried this on a real Pi. It rests on how RUA's server works: it only answers calls that arrive from its own computer, on its own port, and an SSH tunnel makes our calls arrive that way.

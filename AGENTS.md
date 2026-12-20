@@ -86,6 +86,8 @@ Python is managed by [uv](https://docs.astral.sh/uv/). `README.md` has the full 
 | Save a camera frame for work without the arm | `uv run rua camera snapshot NAME --out fixtures/FILE.jpg` |
 | Add a phone as a camera (a person must scan the QR code) | `uv run scripts/phone_camera.py [NAME]` |
 | Reach the Raspberry Pi's RUA server through an SSH tunnel (needs a Pi login) | `./scripts/pi_tunnel.sh USER@PI_ADDRESS` |
+| Run one command against the real arm in RUA Cloud (after `uv run rua auth login`) | `./scripts/real_arm.sh COMMAND...` |
+| Open and close the real arm's jaws, and nothing else. Only when your human asks | `./scripts/real_arm.sh uv run python -m projectx.hold --jaws-only --real-arm` |
 
 There is no test suite, on purpose. The only check is the quick one inside `scripts/sync.sh` (`uv run ruff check`), which catches syntax errors and undefined names in the files you changed.
 

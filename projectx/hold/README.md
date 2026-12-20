@@ -56,6 +56,20 @@ uv run python -m projectx.hold --jaws-only   # only open and close the jaws, the
 | "stop" in the middle of "put it down" | The arm froze with the part still in its jaws |
 | "put it down" | The part ended on the bench with the jaws open |
 
+## What the real arm showed
+
+First runs on the real arm, 20 Dec, through RUA Cloud with `./scripts/real_arm.sh`. Raphael asked for both and the bench was watched.
+
+| When | What | Result |
+| --- | --- | --- |
+| 11:54 AM | `--jaws-only --real-arm`: open, close and open the jaws | Worked. The board that was in the jaws dropped, as agreed, and the jaws then closed all the way. 23 s in all |
+| 11:57 AM | A 10 mm move to the arm's left (world +Y) at 20 degrees a second, from a one-off script | Worked. RUA reported the pose reached. The arm measured 9.1 mm, so it stopped 0.9 mm short |
+
+- **Expect about 1 mm of error on a small move.** After that move the arm went home and ended 1.3 mm from where it started.
+- **The real arm's rest pose is not the simulator's.** It rests with the jaws level and pointing forward, 251 mm in front of the base and 155 mm up, and the jaws close left to right. That may be a better hold pose than `HOLD_SPOT_MM`, which nobody has tried on the real arm yet.
+- **A move to the side is a turn about the base.** The arm has 5 joints, so the jaws' direction turns with it: 2.7 degrees for 10 mm at that reach. Left (+Y) is a negative `shoulder_pan` angle on this arm.
+- **Going home doesn't move the real arm far**, because it starts from its rest pose. The arm stays up when the power goes off.
+
 ## What the simulator showed
 
 Found on 20 Dec, on the simulator only.
@@ -81,7 +95,7 @@ Check these on the real arm before the demo. None is measured yet.
 
 Against the walkthrough in `use-case-20-dec-26.md`, this lane still lacks:
 
-- **A run on the real arm.** Nothing here has moved it yet. Start with `--real-arm` and "hold this" on empty jaws: they close, then open again.
+- **The full flow on the real arm.** Only the jaws-only test and one small move have run there. `present()` has not: it moves to `HOLD_SPOT_MM` with the jaws tilted down, which only the simulator has done.
 - **"Check for me":** carry the board to a fixed spot in front of the camera and show both sides. The simulator reported jaw angles from 20 to 340 degrees as reachable, which is enough for a half turn, but nobody has tried it with a part in the jaws.
 - **Spoken commands.** Today they are typed. The `voice` lane doesn't exist yet. It only has to pass the words to `command()`.
 - **Errors on the app's screen.** `command()` raises `Problem` with a plain reason. The `app` lane is to have GPT turn that into a reply for the engineer.
