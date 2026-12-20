@@ -19,6 +19,7 @@ the limits below. It lets go only over the bench.
 """
 
 import json
+import math
 import re
 from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager
@@ -248,7 +249,23 @@ class Holder:
         joints = await self._joints()
         joints[index] += sign * degrees
         self.position = None  # read back afterwards, with the jaw angle the turn gave
-        await self._job(f"{joint} {degrees:+.0f} degrees", [{"goal": {"joints_degrees": joints}}])
+        purpose = f"{joint} {degrees:+.0f} degrees"
+        for _ in range(len(joints)):
+            try:
+                await self._job(purpose, [{"goal": {"joints_degrees": joints}}])
+                return
+            except Problem as problem:
+                # A joint past its limit: the turned one, or one that rests on its limit and
+                # reads a hair over (simulator, 20 Dec). Go as far as the limit allows.
+                limit = re.search(
+                    r"Joint (\d+) target is outside \[(-?[\d.]+), (-?[\d.]+)\]", str(problem)
+                )
+                if not limit or self.stopped:
+                    raise
+                which = int(limit.group(1))
+                low, high = (math.degrees(float(limit.group(n))) for n in (2, 3))
+                joints[which] = min(max(joints[which], low + 0.5), high - 0.5)
+        raise Problem(f"the arm can't {joint} that far")
 
     async def flip(self) -> float:
         """Turn what the jaws hold upside down. Gives the degrees it turned: undo with minus that."""
