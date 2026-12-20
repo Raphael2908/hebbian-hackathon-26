@@ -67,6 +67,8 @@ Two things follow from the Pi being the arm's computer:
 
 These steps follow RUA's [cloud quickstart](https://github.com/Hebbian-Robotics/rua/blob/v0.3.0/docs/cloud-quickstart.md). We couldn't test them before the event, because they need an account from the organisers.
 
+**Where we are (20 Dec, 10:55 AM): stuck at step 1.** Raphael's account signs in on the dashboard, but the page says "You're not on the beta list yet", and its "Check again" button gives the same answer. So nobody has reached step 2, and `uv run rua auth status` still says to run `rua auth login`. To move on, a Hebbian organiser has to approve the email Raphael signed in with (the NUS one) and assign the arm to our workspace. Or we sign in with the email the team registered under, if that was a different one. Until then, build against the simulator.
+
 1. Open <https://app.hebbianrobotics.com>, sign in with the email the organisers have for you and accept the workspace invite. If it says "You're not on the beta list yet", that email isn't approved: ask the organisers to approve it.
 
 2. Sign in, find our robot and select it.

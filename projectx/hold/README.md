@@ -33,6 +33,16 @@ uv run python -m projectx.hold --real-arm    # the same on the real arm. Someone
 
 `--sim-part` prints how far the part moved while it was held for 10 s and while it was pushed with 1 N, then `PASS` or `FAIL`. On 20 Dec it passed: 0.00 mm at rest and under 1.5 mm under the push.
 
+## What the simulator showed
+
+Found on 20 Dec, on the simulator only.
+
+- **The jaws can't be held level.** With the jaws pointing straight forward, the arm couldn't reach any spot we tried in front of it (160 to 360 mm forward, 80 to 240 mm up). At the hold spot they point about 45 degrees down and forward, and they close left to right.
+- **A move needs a jaw angle.** RUA refuses a position on its own ("A pose goal requires an orientation"). `present()` asks `preview_pose` for an angle the arm can reach.
+- **The point RUA steers sits against the fixed jaw, not midway between the jaws.** A 20 mm part ends up with its centre 11 mm to one side of it. Code that picks a part up has to allow for that.
+- **Picking the part off the holder from above failed** in the one try: the jaws knocked it over, most likely because of that offset. That is why the engineer hands the part to the arm.
+- **The simulated grip is firmer than a real one.** With MuJoCo's default settings the gripped part crept out of the jaws at about 0.25 mm a second, so `scripts/sim_bench.xml` turns on `noslip_iterations`.
+
 ## What the simulator can't tell us
 
 Check these on the real arm before the demo. None is measured yet.
