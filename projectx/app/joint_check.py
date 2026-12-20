@@ -40,8 +40,8 @@ from projectx.checks import check_joints
 
 MARKS = {"pass": "PASS", "warn": "WARN", "fail": "FAIL", "unclear": "UNCLEAR"}
 # Where the held board shows in the top-down frame, as fractions of its width and height.
-# Measured at 2:35 PM on a 1280 x 720 frame: the board in the jaws sat at about (790, 340),
-# and the hold spot is near (640, 330). The square takes in both.
+# Measured at 2:35 PM on a 1280 x 720 frame with EMPTY jaws: what sat at about (790, 340)
+# was the arm's own wrist camera, not a board. Only a rough guess, and the phone has moved since.
 ZOOM_CENTRE = (660 / 1280, 340 / 720)
 ZOOM_SIZE = 480 / 1280  # the square's side, as a fraction of the frame's width
 ZOOM_OUT_PX = 1200  # the zoom is enlarged to this many pixels across
@@ -55,12 +55,15 @@ WRONG_SIDE = (
 NOTE = (
     "The engineer asked: check my joints. The photos come from the camera above the bench. "
     "The first is an enlarged crop of where the board should be, and may miss it. The last is "
-    "the whole frame. Find the small circuit board held in the robot's white jaws in any of "
-    "them and judge only its solder joints, not the robot, the cables or the table."
+    "the whole frame. Find the small circuit board held at the tips of the robot's white jaws "
+    "in any of them and judge only its solder joints. The bare square board with a lens on "
+    "top of the jaws is the arm's own camera: never judge it, nor the robot, the cables or "
+    "the table."
 )
 NOTE_CLOSE = (
-    "The engineer asked: check my joints. Judge only the circuit board's solder joints, not "
-    "the robot, the cables or the table."
+    "The engineer asked: check my joints. Judge only the solder joints of the circuit board "
+    "the engineer holds up or the jaws hold at their tips. The bare square board with a lens "
+    "on top of the jaws is the arm's own camera: never judge it, nor the robot or the table."
 )
 
 

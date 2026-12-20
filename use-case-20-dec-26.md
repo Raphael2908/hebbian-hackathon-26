@@ -61,7 +61,7 @@ Raphael settled these on 20 Dec at about 11:35 AM.
 
 1. **The arm holds the component, not the iron or the solder.** The engineer picks up their own iron and solder. "Soldering iron" in the video is not a command for the arm.
 2. **The arm lets go only over the bench.** In the video "release" dropped the board. So "release" and "put it down" do the same thing: lower the board to the bench, then open the jaws. *Changed at 2:27 PM: "let go" opens the jaws where they are, and "put it down" still lowers first.*
-3. **A step is 10 mm, and the arm has limits** it won't step past. *Changed at 2:39 PM ("too many guard rails, it keeps moving in steps, let it decide how much to move"): GPT picks each move's distance, up to 250 mm, and the arm does it as one move. Every pose is still checked with the arm first. Since 3:05 PM the jaws also stay within 330 mm of the arm's shoulder, after the real arm fell at full stretch (450 mm) at 3:02 PM.*
+3. **A step is 10 mm, and the arm has limits** it won't step past. *Changed at 2:39 PM ("too many guard rails, it keeps moving in steps, let it decide how much to move"): GPT picks each move's distance, up to 250 mm, and the arm does it as one move. Every pose is still checked with the arm first. Since 3:05 PM the jaws also stay within 330 mm of the arm's shoulder. That was set after the real arm fell at 3:02 PM at full stretch, but the cause turned out to be the Raspberry Pi running its controller (confirmed by the organiser at about 3:54 PM), not the stretch.*
 4. **The stop word is "stop".**
 5. **When something goes wrong, GPT replies to the engineer on the app's screen.** The arm doesn't speak.
 

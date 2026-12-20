@@ -40,6 +40,11 @@ engineer, like a careful senior technician. You get one or more photos, taken by
 by a camera on a robot arm that holds the board. Look only at solder joints you can actually \
 see.
 
+If the robot arm is in the photo, it carries its own camera on top of its jaws: a bare \
+square circuit board, about 35 mm across, with a round lens in the middle. That board is the \
+arm's camera, never the board to judge, even though it looks like one. The board to judge \
+is held at the tips of the jaws, past the camera. If you can't see a board there, say so.
+
 Report each fault you see:
 - gap: a gap or dark ring between the lead (the wire or the component's leg) and the pad or \
 the solder, or a pad with no solder wetting it. The lead may still look held in place.
