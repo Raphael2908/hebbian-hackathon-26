@@ -47,6 +47,9 @@ KEYWORDS = [  # the words we expect. They are hints to the model, not rules
     "screwdriver",
     "marker",
     "component",
+    "Jarvis, jerk it a little",
+    "fist bump me",
+    "high five",
 ]
 RATE = 16000  # samples a second, one channel, 16 bits each
 FRAME_SECONDS = 0.03

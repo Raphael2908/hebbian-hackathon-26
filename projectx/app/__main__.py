@@ -48,6 +48,18 @@ def show(line: str) -> None:
     print(f"    {line}", flush=True)
 
 
+# "Jerk" as the speech model wrote it in the hall on 20 Dec: "jog it a little", "jokey a little".
+JERKS = {"jerk", "jerks", "jerked", "jog", "jokey", "jiggle", "wiggle", "jolt"}
+
+
+def egg(text: str) -> bool:
+    """The easter egg ("Jarvis, jerk it a little"), also when the speech model mishears it."""
+    said = words(text)
+    if "stop" in said:
+        return False
+    return easter.heard(text) or bool(JERKS & set(said) and {"little", "jarvis", "it"} & set(said))
+
+
 def words(text: str) -> list[str]:
     return re.sub(r"[^a-z]+", " ", text.lower()).split()
 
@@ -463,7 +475,7 @@ class App:
     async def carry_out(self, text: str, reading: asyncio.Task | None = None) -> None:
         self.stopped = False
         try:
-            if easter.heard(text):
+            if egg(text):
                 show(await easter.wiggle(self.holder, say=show))
                 return
             request = self.for_gpt_agent(text)
@@ -534,7 +546,7 @@ class App:
                 if self.running:
                     show("queued until the arm finishes")
                 reading = None
-                if self.for_gpt_agent(text) is None and not easter.heard(text):
+                if self.for_gpt_agent(text) is None and not egg(text):
                     reading = asyncio.create_task(self.read(text))
                 waiting.put_nowait((text, reading))
             while self.running or not waiting.empty():  # no more phrases: finish what was asked
