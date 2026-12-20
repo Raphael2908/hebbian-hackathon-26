@@ -385,8 +385,9 @@ class App:
         if holder.gripping:
             back = list(await holder._where())
             x, y = (holder.spot or back)[:2]
-            # As high as the arm can go over the hold spot, which is under the camera.
-            went = await holder.go([x, y, 160], lifts=(60, 50, 40, 30, 20, 10, 0))
+            # As high as the arm can go over the hold spot, which is under the camera. At
+            # 220 mm the check said "too far for the top-down camera" (2:56 PM).
+            went = await holder.go([x, y, 160], lifts=(160, 140, 120, 100, 80, 60, 40, 20, 0))
             show(f"showing it to the camera, {went[2]:.0f} mm up")
             await asyncio.sleep(1.5)  # the camera's frames run a little behind the arm
         try:
