@@ -43,7 +43,7 @@ One run on the real arm, with Raphael at the bench:
 
 ### B. Grip a component on the real arm (the `hold` lane, needs no key)
 
-The code is ready as far as it can be without moving the real arm. Changed on 20 Dec at 1:50 PM.
+The code is ready as far as it can be without moving the real arm. Changed on 20 Dec at 1:36 PM.
 
 - [x] **Change where the arm holds.** The old spot came from the simulator. On the real arm it left no way to go lower or to put the board down. `find_spot()` now asks the arm and picks the nearest spot it can also put down from: 280 mm out and 160 mm up on the real arm, jaws almost level.
 - [x] **Check every move first.** Each pose is previewed and refused if the arm can't reach it exactly. Each step is capped at 30 degrees a second.
