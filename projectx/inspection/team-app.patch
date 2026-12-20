@@ -1,0 +1,40 @@
+--- a/projectx/app/__main__.py
++++ b/projectx/app/__main__.py
+@@ -440,12 +440,28 @@
+                     await self.running
+                 self.running = None
+
++        solder = None
++        if os.getenv("SOLDER_LOCAL") == "1":
++            try:
++                from projectx.inspection import SolderLink, is_check
++            except ImportError:
++                show("Local checker missing. Using the existing GPT check.")
++            else:
++                solder = SolderLink()
+         worker = asyncio.create_task(work())
+         try:
+             async for text in lines:
+                 if "stop" in words(text):  # the one word that doesn't wait for GPT
+                     await self.freeze()
++                    if solder:
++                        solder.cancel()
+                     continue
++                if solder:
++                    if is_check(text):
++                        busy = self.running is not None or not waiting.empty()
++                        solder.start(self.picture, self.screen, moving=busy)
++                        continue
++                    solder.cancel()  # discard unfinished reviews before other commands
+                 if self.running:
+                     show("queued until the arm finishes")
+                 reading = None
+@@ -459,6 +475,8 @@
+             if self.running:
+                 await self.holder.stop()
+                 self.running.cancel()
++            if solder:
++                await solder.close()
+
+
+ async def demo(options: argparse.Namespace, screen: Screen) -> int:

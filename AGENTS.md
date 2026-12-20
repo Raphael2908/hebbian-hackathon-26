@@ -4,6 +4,8 @@ Guidance for coding agents (Codex, Claude Code and others) working in this repos
 
 ## Status
 
+On the `bowen/solder-inspection` branch, [Bowen's handoff for Raphael and Claude](projectx/inspection/README.md) covers the optional local viewer, the offline app rehearsal and the release confirmation check. The shared app is unchanged until its owner opts in.
+
 **Taking over? Read `TODO.md` next.** It lists what works, what the full test is and what to do, in order.
 
 The dev environment is set up, and the real arm answers through RUA Cloud. Five lanes exist: `agent`, `app`, `camera`, `hold` and `voice`. Four people work here at once from four laptops, each with their own coding agent, so read "Working in parallel" before you change anything.
