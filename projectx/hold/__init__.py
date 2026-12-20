@@ -109,6 +109,7 @@ class Holder:
         self.let_go_height = PUT_DOWN_HEIGHT_MM  # lower after a thing was picked up off the bench
         self.position: list[float] | None = None  # where we last sent the jaws, if it got there
         self.stopped = False
+        self.turned: list[float] | None = None  # the joints the last turn() sent
 
     async def command(self, text: str) -> str | None:
         """Carry out one typed or spoken command, from the few phrases the arm knows itself.
@@ -249,12 +250,17 @@ class Holder:
         if abs(degrees) > most:
             raise Problem(f"one {joint} is {most} degrees at most")
         joints = await self._joints()
+        # The arm sags a little under its own weight. In a run of turns (a nod, a wave), start
+        # from the joints last sent, not the sagged ones, so the sag doesn't add up.
+        if self.turned and all(abs(a - b) < 4 for a, b in zip(self.turned, joints, strict=True)):
+            joints = list(self.turned)
         joints[index] += sign * degrees
         self.position = None  # read back afterwards, with the jaw angle the turn gave
         purpose = f"{joint} {degrees:+.0f} degrees"
         for _ in range(len(joints)):
             try:
                 await self._job(purpose, [{"goal": {"joints_degrees": joints}}])
+                self.turned = list(joints)
                 return
             except Problem as problem:
                 # A joint past its limit: the turned one, or one that rests on its limit and
@@ -342,6 +348,11 @@ class Holder:
         self.position = [x, y, min(z, self.let_go_height)]
         await self.open_jaws()
         await self.present()
+
+    async def fist(self) -> None:
+        """Close the empty jaws, for a gesture such as a fist bump. Nothing is held afterwards."""
+        await self._job("close the jaws into a fist", [{"gripper_opening": 0.0}])
+        self.gripping = False
 
     async def open_jaws(self) -> None:
         """Open the jaws where they are. A held board falls, so use put_down() for one."""

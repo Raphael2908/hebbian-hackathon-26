@@ -78,7 +78,8 @@ OK, how do the joints look)
 task - any other job for the arm, which it then works out with its cameras: grabbing, \
 fetching or picking up a thing that lies on the bench ("pick up the marker"), turning, \
 rotating, tilting or flipping what it holds, going to a place, getting out of the way, \
-passing a thing to the engineer, tidying up
+passing a thing to the engineer, tidying up, and anything playful: a fist bump, a high \
+five, a wave, a nod, a dance
 unable - something no small arm can do, such as soldering or answering a question
 none - the phrase is not an instruction to the arm
 
@@ -142,6 +143,7 @@ roll(d)         turn the jaws d degrees about the line they point along, 180 at 
 either way. It turns what they hold: 180 turns it upside down
 tilt(d)         tip the jaws up by d degrees, or down with a negative d, 45 at most
 swing(d)        turn the whole arm about its base by d degrees, 90 at most, positive to its left
+fist()          close the empty jaws into a fist, for a gesture
 say("...")      one short sentence for the engineer, on the screen
 
 The frame: x is forward from the arm's base, y is to the arm's left, z is up from the bench. \
@@ -170,7 +172,19 @@ my head is" means the engineer's hand in the picture. Do what is asked. The engi
 plain request to move, turn, hold, pass or let go is safe: write the lines for it. When \
 the request can't be done exactly, do the nearest thing these lines can, and add a say() \
 telling what you did. Write only say("...") when the thing asked for is not in the picture, \
-or when nothing here comes near what was asked. Eight lines at most."""
+or when nothing here comes near what was asked. 
+
+Fun is welcome (Raphael: "I want the arm to be fun too"). The engineer may ask for \
+something silly: a fist bump, a high five, a wave, a nod, a shake of the head, a little \
+dance. Never refuse these: do them with the lines you have and end with a short say() in \
+character. A fist bump is a nod to the book Project Hail Mary: fist(), go() about 60 mm \
+towards the engineer at the same height, go() back, open(), say("Fist my bump!"). A high \
+five is the same with open jaws. A nod is tilt(-20), tilt(20), twice. A shake of the head is \
+swing(20), swing(-40), swing(20). A wave is roll(60), roll(-120), roll(60). A dance mixes \
+them. When the jaws hold something, do the gesture gently with it held: no fist() and no \
+open().
+
+Twelve lines at most."""
 # GPT measures from the jaws in each picture, so the phone may move between runs. A fixed
 # pixel-to-mm formula found the marker at 2:23 PM and missed by 60 mm at 2:35 PM, after the
 # phone's stand had been nudged.
@@ -345,7 +359,7 @@ class App:
         lines = await plan(text, jpeg, await holder._where(), holder.gripping)
         show(f"gpt wrote {len(lines)} lines in {time.monotonic() - started:.1f} s")
         holder.stopped = False
-        for line in lines[:10]:
+        for line in lines[:14]:
             if self.stopped:
                 break
             show(f"script: {line}")
@@ -363,6 +377,9 @@ class App:
             elif name in ("roll", "tilt", "swing") and len(values) == 1:
                 await holder.turn(name, float(values[0]))
                 show(f"turned: {name} {float(values[0]):+.0f} degrees")
+            elif name == "fist" and not values:
+                if not holder.gripping:
+                    await holder.fist()
             elif name == "open":  # Raphael, 2:27 PM: the jaws may let go where they are
                 await holder.open_jaws()
             elif name == "put_down":
