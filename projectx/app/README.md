@@ -156,6 +156,13 @@ Checked on the bench simulator at 3:57 PM, 21 typed phrases through the app, all
 
 Still true: at 1280 x 720 from above, a solder joint is a few pixels wide, so expect UNCLEAR from the check even with the right side up.
 
+### Live again, the grid calibrated, and "reset": 4:02 to 4:18 PM
+
+- **4:02 to 4:08 PM, real arm:** the phrases the arm knows ("Release it", "Closer") moved it with no wait for GPT. "Hold this component" took one GPT reading of 2.6 to 3.0 s. Moves of 40 mm went out to 360 mm and held.
+- **4:09 PM, real arm, calibrating the grid:** the team stuck two white stickers on the mat, 400 mm apart. The arm held its closed jaws at seven known spots, slowly, and the top-down camera took a picture at each. The jaw tips could be read in four of them (the arm's own camera hid the other three). The fit puts those four within 0.5 mm, with 1.28 pixels to a mm, the picture turned 7.8 degrees from the arm's axes and the phone about 600 mm up. The stickers are at x 303, y -111 and x 335, y 288, and they are the two marks in `BENCH_MARKS`. If the phone or the mat moves, the marks are wrong: read the stickers' new pixels from a saved picture and change the two pixel pairs.
+- **4:15 PM, real arm:** the page shows the grid. Not yet seen: GPT placing the jaws over a thing by the grid.
+- **"Reset":** "reset", "reset the arm", "go home" or "home position" now takes the arm straight back to the hold spot with no GPT call. It keeps what it holds. Before this GPT wrote `go(200, 0, 150)`, which isn't where the arm starts. On the simulator at 4:17 PM it took 1 s, with a part and without. Not yet run on the real arm.
+
 ## What other lanes may call
 
 Nothing. This lane only calls the others.

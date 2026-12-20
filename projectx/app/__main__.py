@@ -66,6 +66,8 @@ def gesture(text: str) -> str | None:
     said = set(words(text))
     if "stop" in said:
         return None
+    if "reset" in said or {"home", "position"} <= said or {"go", "home"} <= said:
+        return "reset"  # Raphael, 4:14 PM: "reset the arm". Back to where it started
     if "fist" in said and said & {"bump", "bumps", "bum", "pump", "bomb"}:
         return "fist bump"
     if {"high", "five"} <= said:
@@ -583,6 +585,15 @@ class App:
         try:
             if egg(text):
                 show(await easter.wiggle(self.holder, say=show))
+                return
+            if gesture(text) == "reset":  # back to the hold spot. Never lets go in the air
+                started = time.monotonic()
+                if self.holder.gripping and self.holder.spot:
+                    await self.holder.go(list(self.holder.spot))
+                else:
+                    await self.holder.present()
+                self.screen.mic(True, LISTENING, heard=f"{text}  ->  back to the start")
+                show(f"reset: back at the hold spot ({time.monotonic() - started:.1f} s)")
                 return
             if gesture(text):  # Raphael, 3:30 PM: faster. No GPT, and one move
                 fist = gesture(text) == "fist bump"
