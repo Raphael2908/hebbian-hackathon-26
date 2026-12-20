@@ -127,7 +127,7 @@ One thing is still open: the one sentence on what we add on top of RUA. Don't bu
 
 Our add-on is the domain check, such as knowing what a good solder joint looks like.
 
-**What runs at the 3:30 PM freeze** (`TODO.md` has the details and Raphael's decisions): the engineer speaks in any words, and GPT (`gpt-6.3-astra`) picks a fixed move (grip, put down, let go, closer, further, lower, higher, left, right) and its distance in mm, up to 250, and the `hold` lane makes it as one move (since 2:39 PM). For anything else, GPT writes the whole move as a short script in one reply, acting on any plain request (since 2:37 PM), and the app runs it through the `hold` lane. Every pose is still asked of the arm first, at 30 degrees a second, inside an outer fence of 120 to 360 mm out and 30 to 220 mm up. "I'm done" lifts the board to the top-down camera for the joint check (`checks` lane). The engineer's page at http://127.0.0.1:8765/ shows the mic, the top-down picture, warnings and checks.
+**What runs at the 3:30 PM freeze** (`TODO.md` has the details and Raphael's decisions): the engineer speaks in any words, and GPT (`gpt-6.3-astra`) picks a fixed move (grip, put down, let go, closer, further, lower, higher, left, right) and its distance in mm, up to 250, and the `hold` lane makes it as one move (since 2:39 PM). For anything else, GPT writes the whole move as a short script in one reply, acting on any plain request (since 2:37 PM), and the app runs it through the `hold` lane. Every pose is still asked of the arm first, at 30 degrees a second, and kept within 330 mm of the shoulder (`MOST_STRETCH_MM` in `projectx/hold/`), about 365 mm out at hold height. Since 2:58 PM GPT can also do a fist bump, high five, wave, nod, head shake or dance (Raphael: "I want the arm to be fun too"). "I'm done" lifts the board to the top-down camera for the joint check (`checks` lane). The engineer's page at http://127.0.0.1:8765/ shows the mic, the top-down picture, warnings and checks.
 
 ## RUA essentials
 
@@ -175,6 +175,7 @@ The model works in mm and degrees. A job can end as completed, limited, stopped_
 **Hardware**
 
 - The SO-101 reaches about 50 cm and carries about 500 g. Plan for a working zone 15 to 40 cm from the base and tools under 200 g.
+- **Reachable is not the same as able to hold.** On 20 Dec at 3:02 PM RUA called 450 mm out reachable, the real arm went there, its controller dropped out on the next command ("No fresh feedback ... for 3.0 seconds") and it lost torque and fell to the bench. Keep the jaws within 330 mm of the shoulder (`MOST_STRETCH_MM`, `inside()` in `projectx/hold/__init__.py`). Don't widen it.
 - The wrist camera's frames are only 320 x 240. On the real arm it does see a board held in the jaws, at the bottom of the frame, but that is too coarse to judge a joint. The overhead camera is flat 2D, so it can't judge height.
 - Every move goes through the model, so each step takes a few seconds. That's too slow for live tracking.
 - A real arm can hurt someone. Check clearance, watch the first motions and keep the power cutoff within reach.

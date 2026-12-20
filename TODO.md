@@ -1,6 +1,6 @@
 # To do: the full test
 
-Handover first written on 20 Dec at 12:05 PM by Raphael's Claude Code session. Brought up to date at 2:45 PM for the 3:30 PM code freeze. Read `AGENTS.md` first for the rules, then this file, then `use-case-20-dec-26.md` for the use case and Raphael's decisions.
+Handover first written on 20 Dec at 12:05 PM by Raphael's Claude Code session. Brought up to date at 3:10 PM for the 3:30 PM code freeze. Read `AGENTS.md` first for the rules, then this file, then `use-case-20-dec-26.md` for the use case and Raphael's decisions.
 
 Keep this file current: tick an item off or rewrite it in the same sync as the work.
 
@@ -16,22 +16,23 @@ One run on the real arm, with Raphael at the bench:
 
 ## Where things stand
 
-Updated at 2:45 PM for the 3:30 PM code freeze. Everything below has run on the real arm since 2:40 PM unless it says otherwise.
+Updated at 3:10 PM for the 3:30 PM code freeze. Everything below has run on the real arm since 2:40 PM unless it says otherwise.
 
-| Piece | State on 20 Dec, 2:45 PM | Proof |
+| Piece | State on 20 Dec, 3:10 PM | Proof |
 | --- | --- | --- |
 | Reaching the real arm | Works, through RUA Cloud. This laptop's `rua` command is signed in | `./scripts/real_arm.sh uv run scripts/check_env.py` passes every arm check |
 | Jaws on the real arm | Open and close | `--jaws-only --real-arm`, 11:54 AM |
 | Moving the real arm | Works. About 1 mm of error on a small move, and it sits about 10 mm low at the hold spot. It moves with a component held: at 2:25 PM it held a screwdriver and moved it on "move it to the left" and "pass me the screwdriver" | `projectx/hold/README.md`, "What the real arm showed" |
 | Gripping a real component | Works. 1:46 PM: Raphael's component, on "Hold it". 2:23 PM: "Pick up the marker" picked the marker off the bench and lifted it. "Grab the screwdriver" went to the spot and closed on nothing: the screwdriver lay across the jaws | Real-arm runs, 1:46 PM to 2:25 PM |
 | Voice | Raphael speaks, `gpt-transcribe` writes it down, and GPT (`gpt-6.3-astra`) works out what he means in any words | Real-arm runs since 1:46 PM |
-| Fixed moves | grip, put down, let go, closer, further, lower, higher, left, right. Since 2:39 PM GPT picks the distance in mm (about 10 for a touch, 40 for a plain move, 100 or more for out of the way, 250 at most) and the arm does it as one move, not 10 mm steps. The `hold` lane's fences are only an outer limit: 120 to 360 mm out, 30 to 220 mm up. Every pose is still asked of the arm first, at 30 degrees a second | `projectx/hold/README.md` |
+| Fixed moves | grip, put down, let go, closer, further, lower, higher, left, right. Since 2:39 PM GPT picks the distance in mm (about 10 for a touch, 40 for a plain move, 100 or more for out of the way, 250 at most) and the arm does it as one move, not 10 mm steps. Where the jaws may go: 100 to 370 mm out, 320 mm either side, 10 to 320 mm up, and since 3:05 PM never more than 330 mm from the shoulder (`MOST_STRETCH_MM`), about 365 mm out at hold height. A target outside is moved to the nearest point inside (`inside()`), not refused. Every pose is still asked of the arm first, at 30 degrees a second. **At 3:02 PM the real arm fell** when it stretched to 450 mm: see Traps | `projectx/hold/README.md` |
 | Anything else | Since 2:22 PM GPT writes the whole move as a short script in one reply: open, close, `go(x, y, z)`, put down, say, and from about 2:35 PM roll, tilt and swing. `App.script` runs it through the `hold` lane, so every pose is still checked first. Since 2:37 PM GPT acts on plain requests and refuses only when the thing isn't in the picture or the lines can't do it, and a script may `open()` the jaws where they are. `roll()` ran on the real arm at 2:41 PM ("Rotate the component": the wrist went from -78 to +12 degrees with the component held). Tilt and swing haven't run yet | `projectx/app/README.md` |
 | Top-down camera | Raphael's iPhone on a stand, read through the laptop as `laptop:iPhone Camera`, 1280 x 720. No fixed picture-to-mm scale: the stand got nudged at about 2:30 PM and a pick-up missed by 60 mm, so GPT measures from the jaws in each picture, as the 2:23 PM marker pick-up did | `uv run python -m projectx.camera` lists what macOS sees |
 | Gripper camera | Streams as `host4_arm5_wrist`, 320 x 240. Off the page and out of GPT's call for each phrase since 2:13 PM, to save time | `uv run rua camera list` |
 | The engineer's page | http://127.0.0.1:8765/: the mic, the top-down picture, GPT's warnings and joint checks | `projectx/app/README.md` |
 | Joint check | Built: the `checks` lane, and `projectx/app/joint_check.py`, which crops the top-down frame to the held board first. "I'm done" lifts the board towards the camera and checks it. "I'm done" (`App.inspect`) ran on the real arm at 2:43 PM: it lifted the board to 220 mm and the check said UNCLEAR, the solder side isn't facing the camera. Since then the arm turns the board over itself and looks again (not run yet). The test is written up in `projectx/app/README.md`, "The real-arm test, 2:33 to 2:44 PM". The check alone was tried on frames where the joints don't show: it said UNCLEAR, as it should. Since 2:50 PM `SOLDER_LOCAL=1` sends the check to Bowen's local detector instead (`projectx/inspection/`), with GPT as the fallback | `uv run python -m projectx.checks PHOTO.jpg` |
-| Easter egg | "Jarvis, jerk it a little" bobs the jaws about 100 mm up and down 7 times. Tried on the simulator only | `projectx/app/easter.py` |
+| Easter egg | "Jarvis, jerk it a little" bobs the jaws about 100 mm up and down 7 times, in about 33 s. It also hears "jog it a little" and "jokey a little", as the speech model wrote it. Ran through the app on the simulator at 2:56 PM, not yet on the real arm | `projectx/app/easter.py` |
+| Gestures | Since 2:58 PM GPT's script can do a fist bump (`fist()`, 60 mm towards the engineer and back, "Fist my bump!"), a high five, a wave, a nod, a shake of the head and a little dance. Gentler, and with no fist, while the jaws hold something. Checked on the simulator at the hold level only | `projectx/app/__main__.py`, `PLAN` |
 | Tidy-up (the wow factor) | Not built | |
 
 ## Raphael's decisions on 20 Dec
@@ -48,6 +49,7 @@ Updated at 2:45 PM for the 3:30 PM code freeze. Everything below has run on the 
 | 2:31 PM | GPT may rotate the arm |
 | 2:37 PM | "Why is GPT rejecting simple safe requests": GPT acts on plain requests and refuses only when the thing isn't in the picture or its lines can't do it. A script may open the jaws where they are |
 | 2:39 PM | "Too many guard rails, it keeps moving in steps, let it decide how much to move": GPT picks each move's distance in mm, up to 250, and the arm does it as one move. The fixed limits are only an outer fence |
+| 2:58 PM | "I want the arm to be fun too": GPT may do a fist bump, a high five, a wave, a nod, a shake of the head or a dance |
 | 2:53 PM | "Now I am in front of the claw": the engineer faces the arm from in front of the jaws. "Closer" is +x, their left is -y |
 
 **Which way is "closer", confirmed by Raphael at 2:53 PM** ("now I am in front of the claw"): the engineer stands in front of the jaws, facing the arm. So "closer to me" is away from the base (+x), the engineer's left is the arm's right (-y), and their right is +y. `STEPS` and `SIDEWAYS` in `projectx/hold/` and one sentence in `PLAN` follow this since 2:55 PM.
@@ -70,7 +72,9 @@ Updated at 2:45 PM for the 3:30 PM code freeze. Everything below has run on the 
 - [x] Left and right, since 2:22 PM. Raphael asked for "move the arm to the left" at 2:11 PM, and the app refused it then because GPT didn't move a held board.
 - [x] After a GPT run, the arm reads back its real jaw angle as well as its position. "Put the board down" failed twice at 2:12 PM because it kept the old angle, which the sagged arm couldn't reach.
 - [x] "Release": "let go" opens the jaws where they are, "put it down" lowers first. Raphael's decision, 2:27 PM.
-- [x] GPT picks the distance and the arm makes one move, since 2:39 PM. The fences are 120 to 360 mm out and 30 to 220 mm up.
+- [x] GPT picks the distance and the arm makes one move, since 2:39 PM. A target past the fence or the stretch limit goes to the nearest point inside it.
+- [x] The whole demo ran through the app on the simulator at 2:53 PM and 2:59 PM, typed. Three bugs it found are fixed (3:03 PM): moves after a tilt near the top, the way back after "put it down" and after "I'm done".
+- [ ] Left as it is: Ctrl+C while the jaws grip says "Take the board: the arm is going home" and goes home at once, with the board still in the jaws. Take the board before you quit.
 - [x] `roll()` and "I'm done" ran on the real arm at 2:41 PM and 2:43 PM.
 - [ ] Not run on the real arm yet: tilt and swing, and the board turning itself over when the check can't see the solder side (`holder.flip()`).
 - [ ] Not recorded on the real arm yet: a "stop" in the middle of a move.
@@ -126,6 +130,7 @@ Updated at 2:45 PM for the 3:30 PM code freeze. Everything below has run on the 
 
 ## Traps we already fell into
 
+- **Reachable is not the same as able to hold. The real arm fell at 3:02 PM.** The fence had been widened to 460 mm at 2:56 PM, because "fully extended" only went 20 mm. Then "Fully extend the arm" made GPT write `go(450, 0, 160)`. RUA called 450 mm reachable and the arm went there. On the next command the controller dropped out ("No fresh feedback from host4-robot2-arm1 for 3.0 seconds"), the arm faulted, lost torque and fell to the bench, stretched out. Raphael had it back by 3:05 PM (disabled, no fault). Since then the `hold` lane keeps the jaws within 330 mm of the shoulder (`MOST_STRETCH_MM`), about 365 mm out at hold height, which the real arm held with a component at 2:56 PM. Don't widen it again.
 - **A plain `uv run rua ...` reaches the real arm** while this laptop is signed in to RUA Cloud. Python code reaches the simulator unless it runs through `./scripts/real_arm.sh`. So the two can point at different arms. `rua state` and `rua camera ...` only read. Never run `rua enable`, `rua job` or `rua connect` to try something out.
 - **Sign out to use the simulator through the `rua` command:** `uv run rua auth logout`. Python code doesn't need that.
 - **Move the real arm only when Raphael asks for that motion in your own session**, with him at the bench. An earlier yes doesn't carry over. One agent drives at a time: another Claude session may still be open on this laptop.
