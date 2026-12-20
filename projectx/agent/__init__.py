@@ -46,7 +46,9 @@ from projectx.camera import CameraError, LaptopCamera
 LOCAL_API = "http://127.0.0.1:8792"
 LAPTOP = "laptop"  # CAMERA_OVERHEAD=laptop or laptop:NAME means a USB camera on this laptop
 DEFAULT_MODEL = "gpt-6.3-astra"  # override with OPENAI_MODEL in .env
-MAX_TURNS = 30
+MAX_TURNS = 40
+SPEED_CAP = 40  # degrees a second. GPT's moves stay slow enough to watch, and to stop
+SPEED = "max_joint_speed_degrees_per_second"
 
 # Fixed spots on our bench, in mm in the arm's world frame. Fill this in once the
 # board, the tool holders and the tray are taped down on the day.
@@ -77,6 +79,24 @@ stops short does not prove it holds anything, so confirm a grasp with a camera. 
 After each step, look again and check it worked. Retry at most twice, then finish \
 with outcome failed and say what went wrong. If the request is unsafe or outside \
 what this arm can do, do not move: finish with outcome failed and say why.
+
+Picking something up: when asked to grab, fetch, pick up or bring a thing, find it in \
+the "{overhead}" image first. If you cannot see it, do not move: finish with outcome \
+failed and say you cannot see it. The gripper shows in that image too, you know its \
+position in mm, and the arm's base is at x 0, y 0: use the two as a ruler to estimate \
+where the thing is. Open the jaws fully before you go near it. Come at it from above, \
+with the jaws pointing down or steeply down. This arm has five joints, so it cannot hold \
+every jaw angle at every spot, and with the jaws straight down it reaches only about \
+70 mm high and 270 mm out. Ask preview_pose before each move. When a pose is not \
+reachable, use the alternative it reports, or preview the position with no orientation \
+to learn an angle the arm can hold there. Stop about 50 mm above the thing and look. \
+"{wrist}" looks the way the jaws point, and the jaws show at the bottom of its picture. \
+Correct sideways in steps of 10 to 30 mm until the thing is between the jaws, with the \
+jaws closing across its narrow side. Then go down until the jaws are around it, close \
+them, lift it 60 mm and look again to check it came up with the jaws. If it did not, \
+open the jaws and try again, twice at most. Other things on the bench are in the way: \
+never pass through them, and keep clear of hands. Finish with the thing held in the air, \
+and tell the engineer to say "let go" to have it set down.
 
 Bench layout: {layout}
 
@@ -133,6 +153,11 @@ class BenchTools(RobotTools):
         expected_revision: int | None = None,
         expected_revisions: Mapping[str, int] | None = None,
     ) -> list[RobotToolResult]:
+        for call in calls:  # GPT never moves the arm faster than SPEED_CAP
+            steps = call.arguments.get("steps") if isinstance(call.arguments, dict) else None
+            for step in steps if call.name == "run_job" and isinstance(steps, list) else []:
+                if isinstance(step, dict) and ("goal" in step or "gripper_opening" in step):
+                    step[SPEED] = min(step.get(SPEED) or SPEED_CAP, SPEED_CAP)
         if not any(call.name == "finish" for call in calls):
             return await super().execute(
                 calls,
