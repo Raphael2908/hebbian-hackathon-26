@@ -616,7 +616,7 @@ async def start(options: argparse.Namespace) -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(
         prog="python -m projectx.app",
-        description="Project X: the arm holds the board while you solder, and you speak to it.",
+        description="Grippy: the arm holds the board while you solder, and you speak to it.",
     )
     parser.add_argument("request", nargs="*", help="one request to GPT, then quit")
     parser.add_argument("--typed", action="store_true", help="type in place of speaking")
@@ -633,7 +633,7 @@ def main() -> int:
     )
     parser.add_argument("--no-record", action="store_true", help="don't record the session")
     options = parser.parse_args()
-    print("Project X")
+    print("Grippy")
     try:
         return asyncio.run(start(options))
     except KeyboardInterrupt:
