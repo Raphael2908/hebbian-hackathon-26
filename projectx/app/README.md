@@ -176,6 +176,17 @@ About 20 spoken requests with a component in the jaws, the grid on. No fault, no
 - **Dropping into a cup:** on a picture taken at 4:23 PM, with the cup's true middle at about x 280, y 150 and its rim about 41 mm in radius, GPT aimed at x 300, y 155 three times out of three: 20 mm off, because it reads the rim, which stands 95 mm up and so looks further out. One more sentence in the grid prompt (aim at the cup's bottom) brought that to x 288, y 160, about 12 mm off. GPT only, no arm.
 - **Not checked:** whether the two drops, "into the hole" at x 335, y 145 and "into the cup" at x 330, y 130, landed. Both opened the jaws 150 mm up. The camera gave a black picture when read at 4:21 PM, after the test, so the phone must be looked at before the next run.
 
+### The final real-arm run, 4:28 to 4:50 PM
+
+Build `8417d84`, the code as frozen. 188 phrases heard in a loud room, most of them not for the arm and ignored. No fault, no drop-out and no error from RUA or OpenAI in 22 minutes.
+
+- **"Reset" on the real arm:** four times, 1.4 to 1.7 s each, back to the hold spot with no GPT call.
+- **Known phrases:** "Hold this" acted with no wait for GPT. The new wordings ("bring the component towards me", "bring it up") were not said in this run, so on the real arm they are still untried.
+- **GPT scripts:** 22 written and run, among them "fully extend" (stopped at 360 mm out, its limit), "20 degrees to the left" (a swing of -20) and "set up the cup like a basketball hoop" (a move and a 45-degree tilt).
+- **"Stop"** froze the arm five times.
+- **One grip closed on nothing** ("hold this cup" with no cup between the jaws): the jaws opened again and the page said so.
+- **The room's announcements were heard as phrases.** GPT read all of them as not for the arm, but each one waited 2.5 to 3 s in the queue ahead of the engineer's next request.
+
 ## What other lanes may call
 
 Nothing. This lane only calls the others.
