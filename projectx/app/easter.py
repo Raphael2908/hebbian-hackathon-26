@@ -44,6 +44,7 @@ from projectx.agent import Problem
 from projectx.hold import HEIGHT_LIMITS_MM, STEP_MM, Holder
 
 TRAVEL_MM = 100  # from the top of a bob to the bottom
+BOBS = 7  # how many times it goes up and down. Raphael's choice
 # "Jarvis" and how a speech model in a noisy hall may write it down.
 JARVIS = {"jarvis", "javis", "jervis", "travis", "jarvas", "jarvus", "jarviss"}
 
@@ -60,7 +61,7 @@ def heard(text: str) -> bool:
     return bool(JARVIS & set(said)) or " it a little " in f" {' '.join(said)} "
 
 
-async def wiggle(holder: Holder, times: int = 2, say: Callable[[str], None] = print) -> str:
+async def wiggle(holder: Holder, times: int = BOBS, say: Callable[[str], None] = print) -> str:
     """Bob the jaws about TRAVEL_MM up and down `times` times, then go back. A line for the screen.
 
     Needs the arm at the hold spot, so after holder.present(). Raises Problem when the arm
