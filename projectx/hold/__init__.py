@@ -38,16 +38,16 @@ STEP_MM = 10  # one "lower" or "closer to me"
 # The simulated arm reaches every spot inside these limits with the hold spot's jaw angle.
 # Raphael, 20 Dec 2:39 PM: fewer fences. These are only an outer fence now. What stops a
 # move is the arm itself: every pose is asked of it first.
-FORWARD_LIMITS_MM = (120, 360)  # "closer to me" stops at the first, "further" at the second
+FORWARD_LIMITS_MM = (120, 360)  # "further" stops at the first, "closer to me" at the second
 HEIGHT_LIMITS_MM = (30, 220)  # "lower" stops at the first, "higher" at the second
 PUT_DOWN_HEIGHT_MM = 60  # the jaws let go this high over the bench, and nowhere else
 PUT_DOWN_STAGE_MM = 25  # the board goes down in stages, so it travels straight down
 
-# The engineer stands behind the arm's base and looks the way it reaches (the bench camera's
-# picture, 20 Dec 2:10 PM, shows their hands coming in from that side). So "closer to me" is
-# towards the base, and their left is the arm's left, +y.
-STEPS = {"closer": (-1, 0), "further": (1, 0), "lower": (0, -1), "higher": (0, 1)}
-SIDEWAYS = {"left": 1, "right": -1}
+# The engineer stands in front of the jaws and faces the arm (Raphael, 20 Dec 2:53 PM, after
+# the station was reset). So "closer to me" is away from the base, and their left is the
+# arm's right, -y. Before that they stood behind the base, and these were the other way round.
+STEPS = {"closer": (1, 0), "further": (-1, 0), "lower": (0, -1), "higher": (0, 1)}
+SIDEWAYS = {"left": -1, "right": 1}
 ACTIONS = ("grip", "release", "put_down", *STEPS, *SIDEWAYS)  # what act() can do
 # turn() moves one joint: which one, the most one call may turn it in degrees, and the sign
 # that makes a positive swing go to the arm's left and a positive tilt go up. Read off the

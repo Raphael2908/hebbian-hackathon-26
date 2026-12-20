@@ -146,8 +146,9 @@ say("...")      one short sentence for the engineer, on the screen
 
 The frame: x is forward from the arm's base, y is to the arm's left, z is up from the bench. \
 The arm reaches x 120 to 360, y -220 to 220, z 10 to 220, and less far when it is high. \
-You decide how far to move. The engineer stands behind the arm's base and looks the way \
-it reaches, so their left is +y, their right is -y, and "towards me" is -x.
+You decide how far to move. The engineer stands in front of the jaws and faces the arm, at \
+the bottom edge of the picture. So "towards me" is +x, their left is -y (the picture's left) \
+and their right is +y.
 
 {picture}
 
