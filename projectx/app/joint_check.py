@@ -1,30 +1,75 @@
-"""'Check for me' in the app: check the joints in what the camera sees now, and show it.
+"""'Check for me' and "I'm done" in the app: check the joints the camera sees, and show it.
 
     from projectx.app.joint_check import check_now
 
     line = await check_now(views, screen)                  # the top-down camera's newest frame
-    line = await check_now(views, screen, photos=[jpeg])   # photos the hold lane took instead
+    line = await check_now(None, screen, photos=[jpeg])    # a frame the app took itself
 
-The engineer, or the arm, holds the solder side up to the top-down camera. The check runs on
-that camera's frame (the wrist camera's 320 x 240 is too coarse for a joint). The page shows
-the verdict in colour, GPT's sentence and the photo it judged. It returns the same sentence
-for the terminal.
+The arm lifts the board over the hold spot, towards the top-down camera. In the whole frame
+the board is tiny (1280 px across about 900 mm of bench), so check_now() first crops the
+picture to where the held board shows and enlarges it, then GPT judges that zoom. The page
+shows the verdict in colour, GPT's sentence and the zoom it judged. It returns the same
+sentence for the terminal. Pass crop=False for a photo that is already close up.
+
+The crop is set as fractions of the frame, so it stays right if the camera's resolution
+changes, but not if the phone moves: then measure ZOOM_CENTRE again on a frame with a board
+in the jaws.
 """
+
+import asyncio
+import shutil
 
 from projectx.agent import Problem
 from projectx.app.screen import Screen
-from projectx.app.views import Views
 from projectx.checks import check_joints
 
 MARKS = {"pass": "PASS", "warn": "WARN", "fail": "FAIL", "unclear": "UNCLEAR"}
+# Where the held board shows in the top-down frame, as fractions of its width and height.
+# Measured at 2:35 PM on a 1280 x 720 frame: the board in the jaws sat at about (790, 340),
+# and the hold spot is near (640, 330). The square takes in both.
+ZOOM_CENTRE = (660 / 1280, 340 / 720)
+ZOOM_SIZE = 480 / 1280  # the square's side, as a fraction of the frame's width
+ZOOM_OUT_PX = 1200  # the zoom is enlarged to this many pixels across
+NOTE = (
+    "The engineer asked: check my joints. This is a close-up from the camera above the bench, "
+    "enlarged, of the small circuit board held in the robot's white jaws. Judge only the "
+    "board's solder joints, not the robot, the cables or the table."
+)
 
 
-async def check_now(views: Views, screen: Screen, photos: list[bytes] | None = None) -> str:
-    photos = photos or [jpeg for jpeg in [views.bench_jpeg()] if jpeg]
+async def zoom(jpeg: bytes) -> bytes:
+    """Crop the frame to where the held board shows and enlarge it. The frame as it was if
+    ffmpeg can't, so the check still runs."""
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        return jpeg
+    (x, y), side = ZOOM_CENTRE, ZOOM_SIZE
+    crop = (
+        f"crop=iw*{side}:iw*{side}:"
+        f"max(0\\,min(iw-iw*{side}\\,iw*{x}-iw*{side}/2)):"
+        f"max(0\\,min(ih-iw*{side}\\,ih*{y}-iw*{side}/2)),"
+        f"scale={ZOOM_OUT_PX}:-1:flags=lanczos"
+    )
+    process = await asyncio.create_subprocess_exec(
+        ffmpeg, "-loglevel", "error", "-f", "image2pipe", "-i", "-", "-vf", crop,
+        "-frames:v", "1", "-q:v", "2", "-f", "image2pipe", "-vcodec", "mjpeg", "-",
+        stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+    )  # fmt: skip
+    out, _ = await process.communicate(jpeg)
+    return out if process.returncode == 0 and out else jpeg
+
+
+async def check_now(
+    views, screen: Screen, photos: list[bytes] | None = None, *, crop: bool = True
+) -> str:
+    """Check the joints in photos, or in the top-down camera's newest frame from views."""
+    photos = photos or [jpeg for jpeg in [views.bench_jpeg() if views else None] if jpeg]
     if not photos:
         raise Problem("the top-down camera has no fresh picture, so the joints can't be checked")
-    note = "The engineer asked: check my joints. The solder side should face the camera."
-    check = await check_joints(photos, note=note)
+    if crop:
+        photos = [await zoom(jpeg) for jpeg in photos]
+    check = await check_joints(photos, note=NOTE)
     sentence = check.sentence
     if check.faults:
         sentence += " (" + "; ".join(f"{f.kind.replace('_', ' ')}: {f.where}" for f in check.faults)
