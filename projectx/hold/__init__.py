@@ -126,8 +126,11 @@ class Holder:
             await self.go([x, y + SIDEWAYS[action] * STEP_MM * max(1, times), z])
             return f"moved {STEP_MM * max(1, times)} mm to the {action}"
         if action == "grip":
-            if self.gripping:
-                return "already holding it"
+            if self.gripping:  # still? The engineer may have pulled the thing out
+                if await self.grip():
+                    return "already holding it"
+                await self.open_jaws()
+                return "the jaws were empty, so they opened. Hold it between them and say it again"
             if not await self.grip():
                 await self.open_jaws()
                 raise Problem("the jaws closed on nothing, so they opened again")
@@ -204,7 +207,7 @@ class Holder:
             self.let_go_height = min(PUT_DOWN_HEIGHT_MM, self.position[2])
         return self.gripping
 
-    async def go(self, target: list[float]) -> list[float]:
+    async def go(self, target: list[float], lifts=(0, 10, 20, 30, 40)) -> list[float]:
         """Move the jaws to a point, at a jaw angle the arm can hold there. Gives where it went.
 
         The arm is asked first. If it can't go that low at that spot, it goes as low as it
@@ -215,7 +218,7 @@ class Holder:
                 raise Problem(
                     f"{axis} = {value:.0f} mm is outside where the arm may go, {low} to {high} mm"
                 )
-        tries = [[target[0], target[1], target[2] + lift] for lift in (0, 10, 20, 30, 40)]
+        tries = [[target[0], target[1], target[2] + lift] for lift in lifts]
         answers = await self._reach([{"position_mm": point} for point in tries])
         for point, answer in zip(tries, answers, strict=True):
             angle = (answer.get("pose") or {}).get("orientation")
@@ -224,9 +227,8 @@ class Holder:
                     "approach": angle["approach"],
                     "jaw_yaw_degrees": angle["jaw_yaw_degrees"],
                 }
-                await self._move(
-                    f"go to x {point[0]:.0f}, y {point[1]:.0f}, z {point[2]:.0f}", point
-                )
+                purpose = f"go to x {point[0]:.0f}, y {point[1]:.0f}, z {point[2]:.0f}"
+                await self._move(purpose, point, checked=True)
                 return point
         raise Problem(
             f"the arm can't reach x {target[0]:.0f}, y {target[1]:.0f}, z {target[2]:.0f} mm"
@@ -247,7 +249,14 @@ class Holder:
             raise Problem(
                 f"the arm won't go any {direction}. Its limits are {low} to {high} mm {what}"
             )
-        await self._move(f"move one step {direction}", target)
+        goal = {"position_mm": target, "orientation": self.orientation}
+        [answer] = await self._reach([goal])
+        if answer.get("within_tolerance"):
+            await self._move(f"move one step {direction}", target, checked=True)
+        else:
+            # Off the centre line the arm can't keep one jaw angle: it has five joints, so
+            # the jaws turn with it (20 Dec, 2:24 PM). Take the angle it can hold there.
+            await self.go(target, lifts=(0,))
 
     async def put_down(self) -> None:
         """Lower the board to the bench, let go, and come back up with open jaws."""
@@ -297,12 +306,12 @@ class Holder:
             }
         return self.position
 
-    async def _move(self, purpose: str, target: list[float], **more) -> None:
+    async def _move(self, purpose: str, target: list[float], checked=False, **more) -> None:
         if self.orientation is None:
             raise Problem("call present() first, so the arm has a jaw angle to keep")
         goal = {"position_mm": target, "orientation": self.orientation}
         # Ask before moving, so the arm is never sent a pose it can't reach exactly.
-        [answer] = await self._reach([goal])
+        answer = {"within_tolerance": True} if checked else (await self._reach([goal]))[0]
         if not answer.get("within_tolerance"):
             raise Problem(
                 f"the arm can't {purpose}: it can't reach there with the jaws at this angle"
