@@ -30,7 +30,9 @@ from projectx.agent import Problem, arm_session
 # All of these are mm from the arm's base: forward, left, up. The bench is at height 0.
 # The engineer sits in front of the arm and faces it, so "closer to me" is forward.
 # Tune them on the real arm.
-HOLD_SPOT_MM = [200, 0, 200]  # where the jaws wait for the board
+HOLD_HEIGHT_MM = 160  # how high the jaws wait for the board
+HOLD_REACH_MM = (200, 220, 240, 260, 280, 300)  # how far out they may wait. Nearest wins
+SPEED = 30  # degrees a second at most, for every joint: slow enough to watch on a real arm
 STEP_MM = 10  # one "lower" or "closer to me"
 # The simulated arm reaches every spot inside these limits with the hold spot's jaw angle.
 FORWARD_LIMITS_MM = (200, 320)  # "further" stops at the first, "closer to me" at the second
@@ -63,6 +65,7 @@ class Holder:
         self.robot = RobotTools(client, arm_name)
         self.gripping = False
         self.orientation: dict | None = None  # the jaw angle, kept the same for every move
+        self.spot: list[float] | None = None  # the hold spot, once the arm has picked it
         self.position: list[float] | None = None  # where we last sent the jaws, if it got there
         self.stopped = False
 
@@ -107,24 +110,39 @@ class Holder:
 
     async def present(self) -> None:
         """Move to the hold spot with the jaws open, ready to take a board."""
-        # A move needs a jaw angle too. Ask the arm which one it can reach at the spot.
-        preview = await self._call(
-            "preview_pose", {"poses": [{"pose": {"position_mm": HOLD_SPOT_MM}}]}
-        )
-        try:
-            outcome = preview["results"][0]["answer"]["projection"]["outcome"]
-            reachable, orientation = outcome["within_tolerance"], outcome["pose"]["orientation"]
-        except (KeyError, IndexError, TypeError):
-            raise Problem(f"could not check the hold spot: {json.dumps(preview)[:200]}")
-        if not reachable:
-            raise Problem(
-                f"the arm can't reach the hold spot {HOLD_SPOT_MM}: {outcome.get('reason')}"
-            )
-        self.orientation = orientation
-        await self._move(
-            "go to the hold spot with open jaws", list(HOLD_SPOT_MM), gripper_opening=1.0
-        )
+        if self.spot is None:
+            self.spot = await self.find_spot()
+        await self._move("go to the hold spot with open jaws", list(self.spot), gripper_opening=1.0)
         self.gripping = False
+
+    async def find_spot(self) -> list[float]:
+        """Pick the hold spot and the jaw angle to keep. It only asks the arm. Nothing moves.
+
+        The spot is the nearest one from which the arm can also lower the board straight
+        down to where it lets go. The simulator and the real arm give different answers:
+        the real arm keeps its jaws almost level, so it has to hold further out.
+        """
+        spots = [[reach, 0, HOLD_HEIGHT_MM] for reach in HOLD_REACH_MM]
+        angles = await self._reach([{"position_mm": spot} for spot in spots])
+        columns = [
+            [
+                {"position_mm": [spot[0], 0, height], "orientation": angle["pose"]["orientation"]}
+                for height in _heights_down(HOLD_HEIGHT_MM)
+            ]
+            if angle.get("within_tolerance")
+            else []
+            for spot, angle in zip(spots, angles, strict=True)
+        ]
+        answers = iter(await self._reach([pose for column in columns for pose in column]))
+        for spot, column in zip(spots, columns, strict=True):
+            reachable = [next(answers).get("within_tolerance") for _ in column]
+            if column and all(reachable):
+                self.orientation = column[0]["orientation"]
+                return spot
+        raise Problem(
+            f"the arm found no spot {HOLD_REACH_MM[0]} to {HOLD_REACH_MM[-1]} mm out where it "
+            "can hold a board and also lower it to the bench"
+        )
 
     async def grip(self) -> bool:
         """Close the jaws. True if they stopped on something, False if they closed fully.
@@ -158,16 +176,20 @@ class Holder:
         if self.orientation is None:
             raise Problem("call present() first, so the arm has a jaw angle to keep")
         x, y, z = await self._where()
-        heights = []
-        while z - PUT_DOWN_STAGE_MM > PUT_DOWN_HEIGHT_MM:
-            z -= PUT_DOWN_STAGE_MM
-            heights.append(z)
-        stages = [
-            {"goal": {"position_mm": [x, y, height], "orientation": self.orientation}}
-            for height in [*heights, PUT_DOWN_HEIGHT_MM]
-        ]
+        # Straight down from here if the arm can. If not, across to the hold spot first:
+        # the arm checked that it can go straight down from there.
+        for reach in dict.fromkeys([x, (self.spot or [x])[0]]):
+            goals = [
+                {"position_mm": [reach, y, height], "orientation": self.orientation}
+                for height in ([z] if reach != x else []) + _heights_down(z)
+            ]
+            if all(answer.get("within_tolerance") for answer in await self._reach(goals)):
+                break
+        else:
+            raise Problem("the arm can't lower the board to the bench from here, so it holds on")
+        x = reach
         self.position = None  # not known again until the move finishes
-        await self._job("lower the board to the bench", stages)
+        await self._job("lower the board to the bench", [{"goal": goal} for goal in goals])
         self.position = [x, y, PUT_DOWN_HEIGHT_MM]
         await self.open_jaws()
         await self.present()
@@ -193,11 +215,33 @@ class Holder:
         if self.orientation is None:
             raise Problem("call present() first, so the arm has a jaw angle to keep")
         goal = {"position_mm": target, "orientation": self.orientation}
+        # Ask before moving, so the arm is never sent a pose it can't reach exactly.
+        [answer] = await self._reach([goal])
+        if not answer.get("within_tolerance"):
+            raise Problem(
+                f"the arm can't {purpose}: it can't reach there with the jaws at this angle"
+            )
         self.position = None  # not known again until the move finishes
         await self._job(purpose, [{"goal": goal, **more}])
         self.position = target
 
+    async def _reach(self, poses: list[dict]) -> list[dict]:
+        """What the arm says about each pose, without moving: within_tolerance and pose."""
+        if not poses:
+            return []
+        preview = await self._call(
+            "preview_pose", {"poses": [{"pose": pose} for pose in poses]}, "check a pose"
+        )
+        try:
+            return [
+                ((result.get("answer") or {}).get("projection") or {}).get("outcome") or {}
+                for result in preview["results"]
+            ]
+        except (KeyError, TypeError, AttributeError):
+            raise Problem(f"could not check a pose: {json.dumps(preview)[:200]}")
+
     async def _job(self, purpose: str, steps: list[dict]) -> dict:
+        steps = [{"max_joint_speed_degrees_per_second": SPEED, **step} for step in steps]
         return await self._call("run_job", {"purpose": purpose, "steps": steps}, purpose)
 
     async def _call(self, tool: str, arguments: dict, purpose: str = "check the hold spot") -> dict:
@@ -214,6 +258,15 @@ class Holder:
                 raise Problem(f"stopped before the arm could {purpose}")
             raise Problem(f"could not {purpose}: {_why(report)}")
         return report
+
+
+def _heights_down(height: float) -> list[float]:
+    """The heights the board passes on its way down to where the jaws let go."""
+    heights = []
+    while height - PUT_DOWN_STAGE_MM > PUT_DOWN_HEIGHT_MM:
+        height -= PUT_DOWN_STAGE_MM
+        heights.append(height)
+    return [*heights, PUT_DOWN_HEIGHT_MM]
 
 
 def _last_record(report: dict) -> dict:

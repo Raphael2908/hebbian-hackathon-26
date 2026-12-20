@@ -36,7 +36,7 @@ The `app` lane relies on `holder.position = None` and on `holder.gripping`. Keep
 - **To stop a move, call `stop()` or `command("stop")` from another task** while the first `command()` is still running. `__main__.py` shows how.
 - `holder.gripping` says whether the jaws hold something now.
 - `hold_session()` enables the arm. On the way out it sends the arm home and powers it off, like the agent lane's `connect()`. A real arm needs `real_arm=True`.
-- The numbers are constants at the top of `__init__.py`: `HOLD_SPOT_MM`, `STEP_MM`, the two limits and `PUT_DOWN_HEIGHT_MM`. Tune them on the real arm.
+- The numbers are constants at the top of `__init__.py`: `HOLD_HEIGHT_MM`, `HOLD_REACH_MM`, `STEP_MM`, the two limits, `PUT_DOWN_HEIGHT_MM` and `SPEED`.
 
 ## Run it alone
 
@@ -69,9 +69,12 @@ First runs on the real arm, 20 Dec, through RUA Cloud with `./scripts/real_arm.s
 | 11:54 AM | `--jaws-only --real-arm`: open, close and open the jaws | Worked. The board that was in the jaws dropped, as agreed, and the jaws then closed all the way. 23 s in all |
 | 11:57 AM | A 10 mm move to the arm's left (world +Y) at 20 degrees a second, with what is now `scripts/nudge_sideways.py` | Worked. RUA reported the pose reached. The arm measured 9.1 mm, so it stopped 0.9 mm short |
 | 11:59 AM | 50 mm to the left in a straight line, then back, with the same script and `--back` | Worked both ways. Out, it measured 48.5 mm sideways but also sagged 11.2 mm lower. Back, it ended 1.7 mm to the side of the start and 1.3 mm low |
+| 1:45 PM | Asked the arm about the hold flow's poses. Nothing moved | With the old hold spot (200 mm out, 200 mm up) the arm could not go lower at all, and could not reach the put-down height. The changed code picks 280 mm out and 160 mm up with the jaws almost level. From there the arm says it can do 10 steps lower, 4 higher, 4 closer, 4 further, and the whole put-down |
 
 - **Expect about 1 mm of error on a small move.** After the 10 mm move the arm went home and ended 1.3 mm from where it started. The error adds up: after three runs it rested 3 mm from where it began.
 - **The arm sags when it reaches further out.** The 50 mm move stretched the arm by about 6 mm of reach and it dropped 11 mm in height. RUA still reported the pose as reached. So a "reached" from RUA doesn't mean the height is right: read the measured position back, or check with a camera.
+- **The real arm keeps its jaws almost level, and the simulator tilts them 60 degrees down.** So the two can't hold at the same spot. With level jaws the arm reaches low heights only 280 to 300 mm out. `find_spot()` asks the arm and picks the spot, and every move is checked with the arm first and refused if it can't reach it exactly.
+- **Every move is capped at 30 degrees a second** (`SPEED`), so a person can watch it.
 - **The real arm's rest pose is not the simulator's.** It rests with the jaws level and pointing forward, 251 mm in front of the base and 155 mm up, and the jaws close left to right. That may be a better hold pose than `HOLD_SPOT_MM`, which nobody has tried on the real arm yet.
 - **A move to the side is a turn about the base.** The arm has 5 joints, so the jaws' direction turns with it: 2.7 degrees for 10 mm at that reach. Left (+Y) is a negative `shoulder_pan` angle on this arm.
 - **Going home doesn't move the real arm far**, because it starts from its rest pose. The arm stays up when the power goes off.
@@ -95,13 +98,13 @@ Check these on the real arm before the demo. None is measured yet.
 - **Heat.** The jaws are printed plastic. Grip the part well away from the joint being soldered.
 - **Grip strength and wobble.** The simulator's grip and joints are stiffer than real servos. Press on a held part with a cold iron and see how far it moves.
 - **Holding for minutes.** The servos warm up while they hold. Keep parts light and the hold spot close to the base.
-- **The hold spot.** `HOLD_SPOT_MM` in `__init__.py` is 200 mm in front of the base and 200 mm up. Move it to where the engineer's hands are comfortable.
+- **The hold spot.** The arm picks it: the nearest spot 200 to 300 mm out and 160 mm up from which it can also lower the board straight down to where it lets go. That is 280 mm out on the real arm and 200 mm on the simulator. Whether that suits the engineer's hands is for a person to try.
 
 ## To do
 
 `TODO.md` at the top of the repo has the ordered list for the full test. Against the walkthrough in `use-case-20-dec-26.md`, this lane still lacks:
 
-- **The full flow on the real arm.** Only the jaws-only test and one small move have run there. `present()` has not: it moves to `HOLD_SPOT_MM` with the jaws tilted down, which only the simulator has done.
+- **The full flow on the real arm.** The real arm has answered that it can reach every pose of the flow (see "What the real arm showed"), but it has not moved through it. Start typed: `./scripts/real_arm.sh uv run python -m projectx.hold --real-arm`.
 - **"Check for me":** carry the board to a fixed spot in front of the camera and show both sides. The simulator reported jaw angles from 20 to 340 degrees as reachable, which is enough for a half turn, but nobody has tried it with a part in the jaws.
 - **Spoken commands with a person and the real arm.** `--voice` works on the simulator from a recording (20 Dec, 1:15 PM). Nobody has spoken to it yet. See `projectx/voice/README.md`.
 - **Errors on the app's screen.** `command()` raises `Problem` with a plain reason. The `app` lane is to have GPT turn that into a reply for the engineer.
