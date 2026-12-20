@@ -434,9 +434,12 @@ class App:
             return verdict
         finally:
             if back and not self.stopped:
-                if flipped:
-                    await holder.turn("roll", -flipped)
-                await holder.go(back, lifts=(0,))
+                try:  # a failed way back must not cost the engineer the verdict
+                    if flipped:
+                        await holder.turn("roll", -flipped)
+                    await holder.go(back)
+                except Problem as problem:
+                    show(f"could not bring the board back down: {problem}")
 
     async def look(self) -> str:
         jpeg = await self.picture()

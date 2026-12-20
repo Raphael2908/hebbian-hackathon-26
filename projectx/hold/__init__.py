@@ -135,8 +135,14 @@ class Holder:
         self.stopped = False
         if action in SIDEWAYS:
             x, y, z = await self._where()
-            await self.go([x, y + SIDEWAYS[action] * STEP_MM * max(1, times), z])
-            return f"moved {STEP_MM * max(1, times)} mm to the {action}"
+            asked = SIDEWAYS[action] * STEP_MM * max(1, times)
+            for part in (1, 0.8, 0.6, 0.4, 0.2):  # as far as the arm can of what was asked
+                try:
+                    went = await self.go([x, y + asked * part, z])
+                    return f"moved {abs(went[1] - y):.0f} mm to the {action}"
+                except Problem:
+                    if self.stopped or part == 0.2:
+                        raise
         if action == "grip":
             if self.gripping:  # still? The engineer may have pulled the thing out
                 if await self.grip():
@@ -168,7 +174,17 @@ class Holder:
             self.spot_angle = self.orientation
         self.orientation = self.spot_angle  # a go() or a re-read may have changed it
         self.let_go_height = PUT_DOWN_HEIGHT_MM
-        await self._move("go to the hold spot with open jaws", list(self.spot), gripper_opening=1.0)
+        try:
+            await self._move(
+                "go to the hold spot with open jaws", list(self.spot), gripper_opening=1.0
+            )
+        except Problem:
+            if self.stopped:
+                raise
+            # After a tilt or a roll the arm said it can't reach the spot at the spot's jaw
+            # angle (simulator rehearsal, 20 Dec 2:59 PM). Go there at an angle it can hold.
+            await self.go(list(self.spot))
+            await self.open_jaws()
         self.gripping = False
 
     async def find_spot(self) -> list[float]:
@@ -218,11 +234,13 @@ class Holder:
         The arm is asked first. If it can't go that low at that spot, it goes as low as it
         can, up to 40 mm higher. Nothing here knows what else is on the bench.
         """
-        for value, (low, high), axis in zip(target, REACH_LIMITS_MM, "xyz", strict=True):
-            if not low <= value <= high:
-                raise Problem(
-                    f"{axis} = {value:.0f} mm is outside where the arm may go, {low} to {high} mm"
-                )
+        # A point outside the fence becomes the nearest point inside it. A tilt can carry the
+        # jaws past the fence, and the next move then asked for a point "outside" and was
+        # refused (simulator rehearsal, 20 Dec 2:59 PM).
+        target = [
+            min(max(value, low), high)
+            for value, (low, high) in zip(target, REACH_LIMITS_MM, strict=True)
+        ]
         tries = [[target[0], target[1], target[2] + lift] for lift in lifts]
         answers = await self._reach([{"position_mm": point} for point in tries])
         for point, answer in zip(tries, answers, strict=True):
@@ -341,7 +359,12 @@ class Holder:
             if all(answer.get("within_tolerance") for answer in await self._reach(goals)):
                 break
         else:
-            raise Problem("the arm can't lower the board to the bench from here, so it holds on")
+            # Not at this jaw angle, which a tilt or a roll may have left. Go down at an angle
+            # the arm can hold. If it can't do that either, go() says so and the jaws hold on.
+            await self.go([x, y, self.let_go_height])
+            await self.open_jaws()
+            await self.present()
+            return
         x = reach
         self.position = None  # not known again until the move finishes
         await self._job("lower the board to the bench", [{"goal": goal} for goal in goals])
