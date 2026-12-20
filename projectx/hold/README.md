@@ -42,6 +42,7 @@ holder = Holder(bench.client, bench.arm_name)  # on a connection the agent lane 
 uv run python -m projectx.hold --sim-part    # a stand-in hand gives the part, and every command is checked
 uv run python -m projectx.hold               # you type what the engineer would say
 uv run python -m projectx.hold --real-arm    # the same on the real arm. Someone must watch it
+uv run python -m projectx.hold --jaws-only   # only open and close the jaws, then go home. The first thing to try on a real arm, with --real-arm
 ```
 
 `--sim-part` grips the part, measures the hold, steps it down and closer, stops in the middle of a put-down and then puts the part down. It prints `PASS` or `FAIL`. On 20 Dec it passed:

@@ -3,6 +3,7 @@
 uv run python -m projectx.hold                type what the engineer would say
 uv run python -m projectx.hold --sim-part     the bench simulator plays the engineer, and measures
 uv run python -m projectx.hold --real-arm     the same as the first, on the real arm. Someone must watch it
+uv run python -m projectx.hold --jaws-only    only open and close the jaws. Try this first on a real arm
 
 The commands: hold this, closer to me, further, lower, higher, release, put it down, stop.
 """
@@ -75,6 +76,19 @@ async def by_hand(holder: Holder) -> int:
             print('    the arm is still moving. Type "stop" to freeze it.\n> ', end="", flush=True)
 
 
+async def jaws_only(holder: Holder) -> int:
+    """Open, close and open the jaws where the arm stands. The arm itself doesn't move."""
+    show("opening the jaws")
+    await holder.open_jaws()
+    show("closing the jaws")
+    gripped = await holder.grip()
+    show("they stopped on something" if gripped else "they closed all the way")
+    show("opening the jaws again")
+    await holder.open_jaws()
+    print("\nThe jaws open and close. Next the arm goes home and powers off.")
+    return 0
+
+
 async def by_simulator(holder: Holder) -> int:
     def moved_mm(before: dict) -> list[float]:
         now = bench_sim.part()["position_mm"]
@@ -137,6 +151,8 @@ async def hold(options: argparse.Namespace) -> int:
         bench_sim.part()  # stops here when the bench simulator isn't running
     record = False if options.no_record else None
     async with hold_session(real_arm=options.real_arm, record=record, say=show) as holder:
+        if options.jaws_only:
+            return await jaws_only(holder)
         show("moving to the hold spot with open jaws")
         await holder.present()
         try:
@@ -160,6 +176,11 @@ def main() -> int:
         "--real-arm",
         action="store_true",
         help="allow a real arm to move. Someone must be watching it",
+    )
+    parser.add_argument(
+        "--jaws-only",
+        action="store_true",
+        help="only open and close the jaws where the arm stands, then send it home",
     )
     parser.add_argument("--no-record", action="store_true", help="don't record the session")
     options = parser.parse_args()
